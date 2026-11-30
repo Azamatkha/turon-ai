@@ -45,16 +45,16 @@ def test_not_one_shot(question: str) -> None:
     assert parse_one_shot(question) is None
 
 
-@pytest.mark.asyncio
-async def test_prepare_routes_one_shot_without_session() -> None:
-    uc = TranslatorUseCase(uow=None, ai_client=None)  # type: ignore[arg-type]
-    step = await uc.prepare(user_id=None, session_id=None, question=f"ruschaga tarjima qil: {TEXT}")  # type: ignore[arg-type]
+def test_prepare_routes_one_shot() -> None:
+    step = TranslatorUseCase.prepare(f"ruschaga tarjima qil: {TEXT}")
     assert step is not None
     assert step.target == "ru"
     assert step.text == TEXT
 
 
-@pytest.mark.asyncio
-async def test_prepare_ignores_normal_question_without_session() -> None:
-    uc = TranslatorUseCase(uow=None, ai_client=None)  # type: ignore[arg-type]
-    assert await uc.prepare(user_id=None, session_id=None, question="kredit foizi qancha") is None  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    "question", ["kredit foizi qancha", "/translate", "/translate ru", "/tarjima", "/stop", "/exit"]
+)
+def test_prepare_ignores_everything_else(question: str) -> None:
+    # /translate rejimi olib tashlangan — buyruqlar oddiy savol
+    assert TranslatorUseCase.prepare(question) is None

@@ -355,8 +355,8 @@ async def ask(
 ) -> AnswerResult:
     """Xodim savoli -> Qdrant qidiruv -> Qwen javob (RAG).
 
-    Tarjimon rejimi (/translate) yoqilgan sessiyada javobni tarjimon beradi."""
-    step = await translator.prepare(current_user.id, data.session_id, data.question)
+    "Ruschaga tarjima qil: ..." kabi so'rovga javobni tarjimon beradi."""
+    step = translator.prepare(data.question)
     if step is not None:
         return await translator.answer(step)
 
@@ -430,10 +430,9 @@ async def ask_stream(
 ) -> StreamingResponse:
     """Xuddi /ask kabi, lekin javobni token-token (SSE oqim) qaytaradi —
     frontend real vaqtda matn va token sonini ko'rsatishi uchun."""
-    # Tarjimon holati ham, tarix ham oqim BOSHLANISHIDAN oldin olinadi: oqim
-    # ichida xato chiqsa, klient allaqachon 200 olgan bo'lardi va sababini
-    # bilmasdi.
-    step = await translator.prepare(current_user.id, data.session_id, data.question)
+    # Tarix oqim BOSHLANISHIDAN oldin olinadi: oqim ichida xato chiqsa, klient
+    # allaqachon 200 olgan bo'lardi va sababini bilmasdi.
+    step = translator.prepare(data.question)
     events: AsyncIterator[dict[str, Any]]
     answer_use_case: AnswerQuestionUseCase | None = None
     if step is not None:
@@ -500,7 +499,7 @@ async def ask_stream(
             # Kutilmagan xato — bu yerda traceback haqiqatan kerak
             logger.exception("Javob oqimi uzildi: %r", data.question[:200])
             yield f"data: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
-        # Savollar statistikasi — faqat bot javoblari (tarjima rejimi emas).
+        # Savollar statistikasi — faqat bot javoblari (tarjima so'rovi emas).
         # Foydalanuvchi "To'xtatish"ni bossa generator shu yergacha yetmaydi
         # va yozuv qo'shilmaydi: javob oxirigacha bo'lmagan.
         if answer_use_case is not None:

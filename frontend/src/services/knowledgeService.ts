@@ -321,24 +321,38 @@ export async function deleteCategory(key: string): Promise<void> {
   if (!res.ok) throw new Error(await readError(res, "Turkumni o'chirishda xatolik"));
 }
 
+// Ko'p hujjatli so'rov bo'laklab yuboriladi: yuzlab sarlavha (~30 KB tana)
+// serverdagi tashqi nginx'da "400 Bad Request" bilan qaytgan edi
+const BULK_CHUNK = 40;
+
+function chunks<T>(items: T[], size = BULK_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 // Belgilangan hujjatlarga birdaniga: turkum qo'shish / olib tashlash (boshqa
 // turkumlari saqlanadi) va mijoz turi ("none" — belgini olib tashlash)
 export async function setKnowledgeBulk(
   titles: string[],
   change: { add?: string[]; remove?: string[]; audience?: Audience | "none" }
 ): Promise<void> {
-  const res = await apiFetch("/v1/admin/knowledge/meta/bulk", {
-    method: "PATCH",
-    body: JSON.stringify({ titles, ...change }),
-  });
-  if (!res.ok) throw new Error(await readError(res, "Turkumni saqlashda xatolik"));
+  for (const part of chunks(titles)) {
+    const res = await apiFetch("/v1/admin/knowledge/meta/bulk", {
+      method: "PATCH",
+      body: JSON.stringify({ titles: part, ...change }),
+    });
+    if (!res.ok) throw new Error(await readError(res, "Turkumni saqlashda xatolik"));
+  }
 }
 
-// Belgilangan hujjatlarni bittada o'chirish
+// Belgilangan hujjatlarni o'chirish (bo'laklab — qara: BULK_CHUNK)
 export async function deleteKnowledgeBulk(titles: string[]): Promise<void> {
-  const res = await apiFetch("/v1/admin/knowledge/bulk-delete", {
-    method: "POST",
-    body: JSON.stringify({ titles }),
-  });
-  if (!res.ok) throw new Error(await readError(res, "O'chirishda xatolik"));
+  for (const part of chunks(titles)) {
+    const res = await apiFetch("/v1/admin/knowledge/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({ titles: part }),
+    });
+    if (!res.ok) throw new Error(await readError(res, "O'chirishda xatolik"));
+  }
 }

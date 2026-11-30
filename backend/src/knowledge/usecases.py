@@ -39,7 +39,9 @@ from src.knowledge.answer_helpers import (
     _GENERIC_TITLE_WORDS,
     _RATE_CHANNEL_HINTS,
     _RESPONSIBLE_STEMS,
+    _all_employees,
     _asks_about_organization,
+    _asks_all,
     _asks_contacts_howto,
     _asks_for_advice,
     _asks_general_meaning,
@@ -65,6 +67,7 @@ from src.knowledge.answer_helpers import (
     _is_ru_doc,
     _is_web_lookup,
     _is_web_not_found,
+    _join_file_unit,
     _kb_employees,
     _keyword_hit,
     _last_turn_was_clarify,
@@ -807,6 +810,8 @@ class AnswerQuestionUseCase:
 
     # Oxirgi xodim qidiruvi sarlavhasi (qara: _match_employees_ex)
     _emp_note: str | None = None
+    # Oxirgi xodim qidiruvida qaralgan barcha xodimlar ("hammasini" uchun)
+    _emp_people: list[dict[str, Any]] = []
 
     async def _employee_route(
         self, question: str
@@ -818,6 +823,7 @@ class AnswerQuestionUseCase:
         ("none", []) — xodim so'raldi, lekin topilmadi;
         None — bu xodim savoli emas (mahsulot RAG'ga o'tadi)."""
         self._emp_note = None
+        self._emp_people = []
         # Xodimlarni doc_type filtri bilan TO'LIQ sahifalab olamiz — 5000'lik
         # scroll_all cheklovi kolleksiya kattalashganda xodimlarni "yo'qotib"
         # qo'yardi (shuning uchun bir xil savol goh topib, goh topmasdi).
@@ -856,6 +862,7 @@ class AnswerQuestionUseCase:
         # Ikki manba bitta ro'yxatga: bir odam ikkalasida bo'lsa — bitta
         # yozuv, IP/bo'lim/lavozim xodimning o'zi kiritganidan (u yangiroq).
         people = _merge_employee_sources(users, emps)
+        self._emp_people = people
         by_number = _match_by_number(people, q_lower)
         if not by_number:
             # Zaxira: Qdrant'dan TO'G'RIDAN-TO'G'RI `ip` maydoni bo'yicha.
@@ -901,6 +908,8 @@ class AnswerQuestionUseCase:
         matched, self._emp_note = _match_employees_ex(reachable, q_lower)
         if not matched:
             matched, self._emp_note = _match_employees_ex(people, q_lower)
+        if matched and (joined := _join_file_unit(reachable, users, q_lower, matched)):
+            matched, self._emp_note = joined
         if matched:
             # Javobni endi kod tuzadi (model emas), shuning uchun token cheklovi
             # yo'q — katta bo'lim ham to'liq chiqadi.
@@ -922,7 +931,12 @@ class AnswerQuestionUseCase:
         """Oxirgi javob xodim ro'yxati bo'lsa — yangi savolni ("rahbari kerak",
         "7", "IT dagisi") AVVAL o'sha ro'yxat ichidan qidiradi. Ro'yxat oldingi
         savol bilan qayta tuziladi (xuddi shu kod, shu tartib). Mos kelmasa
-        None — savol odatdagi yo'ldan ketadi."""
+        None — savol odatdagi yo'ldan ketadi.
+
+        "Hammasini" — o'sha ro'yxatning o'zi, to'liq (qara: _all_employees);
+        sarlavhasi `_emp_note` da."""
+        self._emp_note = None
+        self._emp_people = []
         prev_q = _employee_list_question(history)
         if prev_q is None:
             return None
@@ -933,6 +947,13 @@ class AnswerQuestionUseCase:
             if route is None or route[0] != "answer":
                 return None
             emps = route[1]
+        if _asks_all(question):
+            emps, self._emp_note = _all_employees(
+                self._emp_people, prev_q.lower(), emps
+            )
+            return emps[:200]
+        # Oldingi ro'yxatning sarlavhasi toraytirilgan javobga tegishli emas
+        self._emp_note = None
         return _refine_employee_list(emps, question)
 
     REWRITE_MAX_TOKENS = 120
@@ -1950,7 +1971,7 @@ class AnswerQuestionUseCase:
             yield {"type": "status", "step": "employees"}
             self.last_intent = Intent.EMPLOYEE.value
             self._last_context = None
-            emp_text = _format_employee_answer(picked, question)
+            emp_text = _format_employee_answer(picked, question, self._emp_note)
             yield {
                 "type": "delta",
                 "text": to_cyrillic(emp_text) if want_cyrillic else emp_text,
@@ -2691,7 +2712,7 @@ class AnswerQuestionUseCase:
         # Xodim ro'yxatidan davom savoli — stream yo'li bilan bir xil
         picked = await self._employee_followup(question, history)
         if picked:
-            emp_text = _format_employee_answer(picked, question)
+            emp_text = _format_employee_answer(picked, question, self._emp_note)
             return AnswerResult(
                 answer=to_cyrillic(emp_text) if want_cyrillic else emp_text,
                 sources=[],

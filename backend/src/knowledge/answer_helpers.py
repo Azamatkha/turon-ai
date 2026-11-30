@@ -77,19 +77,54 @@ def _is_dept_stopword(token: str) -> bool:
     )
 
 
-def _dept_token_hit(token: str, qwords: set[str]) -> bool:
+# Bir xizmatning turlicha yozilishi: "anderrayting", "anderayting",
+# "anderrayterlar", "andirrayting", "underwriting"
+_UNDERWRITING_RE = re.compile(r"(?:[au]nd[ei]r+ay[td]|underwrit)[a-z]*")
+
+
+def _dept_canon(token: str) -> str:
+    return "anderrayting" if _UNDERWRITING_RE.fullmatch(token) else token
+
+
+def _dept_hit_len(token: str, qwords: set[str], fuzzy: bool = False) -> int:
     """Bo'lim so'zi savolda bormi — SO'Z sifatida, matn ichidagi bo'lak emas.
+    Mos qism uzunligi (0 — yo'q).
 
     Ilgari `token in q_lower` ishlatilardi: "departamen" savoldagi
-    "departament" so'zining ICHIGA tushib, moslik deb hisoblanardi."""
+    "departament" so'zining ICHIGA tushib, moslik deb hisoblanardi.
+    Uzunlik SAVOL so'zi bo'yicha: "Anderrayting" va "ANDERAYTING" bo'limlari
+    bir xil ball olib, bitta ro'yxatda chiqsin."""
+    token = _dept_canon(token)
+    qwords = {_dept_canon(w) for w in qwords}
     if token in qwords:
-        return True
+        return len(token)
     # Qo'shimchali shakl ("moliyaviy" ~ "moliyaviyning") — kamida 5 belgi.
-    return any(
-        min(len(token), len(w)) >= 5
-        and (w.startswith(token) or token.startswith(w))
-        for w in qwords
+    best = max(
+        (
+            min(len(token), len(w))
+            for w in qwords
+            if min(len(token), len(w)) >= 5
+            and (w.startswith(token) or token.startswith(w))
+        ),
+        default=0,
     )
+    if best or not fuzzy or len(token) < 7:
+        return best
+    # Imlo farqi: "anderrayting" / "anderayting"
+    return max(
+        (
+            len(s)
+            for s in (_strip_uz_suffix(w) for w in qwords)
+            if len(s) >= 7
+            and s[:3] == token[:3]
+            and SequenceMatcher(None, s, token).ratio() >= _NAME_SIMILARITY
+        ),
+        default=0,
+    )
+
+
+def _dept_token_hit(token: str, qwords: set[str], fuzzy: bool = False) -> bool:
+    return _dept_hit_len(token, qwords, fuzzy) > 0
 
 
 # Savoldagi ism deb hisoblanmaydigan umumiy so'zlar (aks holda "raqami" kabi
@@ -98,7 +133,8 @@ _QUERY_STOP = {
     "ip", "raqam", "raqami", "raqamlari", "raqamini", "nomer", "ichki",
     "xodim", "xodimi", "xodimlar", "xodimlari", "xodimning", "hodim",
     "telefon", "telefoni", "kim", "kimniki", "kimning", "qaysi", "qanday",
-    "nima", "necha", "bering", "ber", "beray", "top", "toping", "kerak",
+    "nima", "necha", "nechchi", "nechi", "nechta", "qancha", "bering", "ber",
+    "beray", "top", "toping", "kerak",
     "departament", "departamenti", "bolim", "bolimi", "bolimning",
     "boshqarma", "boshqarmasi", "lavozim", "lavozimi", "haqida", "bilan",
     # Kundalik olmosh/yordamchi so'zlar — bularsiz "men" so'zi "MENGLIYEV"
@@ -122,6 +158,19 @@ _NON_EMPLOYEE_SIGNALS = (
     "depozit", "ipoteka", "mikroqarz", "qarz", "valyuta", "kurs",
     "otkazma", "foiz", "stavka", "ish tartibi", "ish vaqti",
 )
+
+
+# "IP" so'zi qo'shimcha bilan ham: "IPsi", "iplari", "ipni", "aypisi". To'liq
+# ro'yxat — prefiks emas: "ipoteka", "ipak" IP emas. Ilgari faqat yalang'och
+# "ip" tanilar, "Sirdaryo IPsi nechchi" mahsulot qidiruviga ketardi.
+_IP_WORD_RE = re.compile(
+    r"(?:ip|aypi)(?:i|si|isi|ini|sini|isini|ni|ning|sining|im|ga|da|dan|"
+    r"lar|lari|larini|larni|lar[a-z]{2,4}|raqam[a-z]*|nomer[a-z]*)?"
+)
+
+
+def _is_ip_word(word: str) -> bool:
+    return _IP_WORD_RE.fullmatch(word) is not None
 
 
 def _has_non_employee_signal(q_lower: str) -> bool:
@@ -409,6 +458,10 @@ def _shared_ip(emps: list[dict[str, Any]], question: str) -> str | None:
     return ip if ip and ip in re.findall(r"\d+", question) else None
 
 
+# "Sirdaryo BXM xodimlari (15 ta):" — to'liq ro'yxat, tanlov so'ralmaydi
+_UNIT_LIST_NOTE_RE = re.compile(r"xodimlari \((?:jami )?\d+ ta\):$")
+
+
 def _format_employee_answer(
     emps: list[dict[str, Any]], question: str = "", note: str | None = None
 ) -> str:
@@ -426,7 +479,9 @@ def _format_employee_answer(
         lines = [f"{i}. {_format_employee_line(e)}" for i, e in enumerate(emps, 1)]
         tail = (
             "\n\nQaysi biri kerak? Tartib raqamini yozing."
-            if len(emps) > 1 and "kerakli odamni" not in note
+            if len(emps) > 1
+            and not _UNIT_LIST_NOTE_RE.search(note)
+            and not any(m in note for m in ("kerakli odamni", "«hammasini»", "boshqasi yo'q", "va nomi o'xshash", "va unga mos"))
             else ""
         )
         return f"{note}\n\n" + "\n".join(lines) + tail
@@ -505,7 +560,7 @@ def _name_query_tokens(q_lower: str) -> list[str]:
         for s in (
             _strip_uz_suffix(t)
             for t in _words(_drop_apos(q_lower))
-            if len(t) >= 4 and t not in _QUERY_STOP
+            if len(t) >= 4 and t not in _QUERY_STOP and not _is_ip_word(t)
         )
         if len(s) >= 4 and s not in _QUERY_STOP
     ]
@@ -740,7 +795,7 @@ def _ip_lookup_numbers(q_lower: str) -> list[str]:
         return nums
     words = set(_words(q_lower))
     ip_word = (
-        "ip" in words
+        any(_is_ip_word(w) for w in words)
         or any(p in q_lower for p in _EMPLOYEE_PHRASES)
         or any(w.startswith("kim") for w in words)
         or "tegishli" in words
@@ -771,14 +826,17 @@ def _place_score(
     # DEPARTAMENTI" bo'limi bor, "ICHKI raqam" esa ichki raqamni so'rashning
     # odatiy iborasi. "ichki" ni ajratuvchi so'z deb olsak, "Xamdamboyev ichki
     # raqami" kabi HAR QANDAY savol o'sha bo'limga tushib ketardi.
+    # Faylda bo'lim nomi kirillcha yozilgan bo'lishi mumkin — savol lotinda
     distinctive = [
         t
-        for t in _words(_drop_apos(text))
+        for t in _words(_drop_apos(to_latin(text)))
         if len(t) >= 2 and not _is_dept_stopword(t) and t not in _QUERY_STOP
     ]
     if not distinctive:
         return 0
-    hits = [t for t in distinctive if _dept_token_hit(t, qwords)]
+    # Imlo farqi faqat aniq xodim so'rovida kechiriladi
+    lens = [_dept_hit_len(t, qwords, fuzzy=dept_intent) for t in distinctive]
+    hits = [n for n in lens if n]
     if not hits:
         return 0
     # Xodim-niyat aytilmagan bo'lsa (savol shunchaki bo'lim nomi) — nomning
@@ -786,7 +844,7 @@ def _place_score(
     # bersak, oddiy savol tasodifan biror bo'limga tushib ketardi.
     if not dept_intent and len(hits) < len(distinctive):
         return 0
-    score = sum(len(t) for t in hits) * 10
+    score = sum(hits) * 10
     return score + (100 * len(hits) // len(distinctive)) if coverage else score
 
 
@@ -860,6 +918,373 @@ def _dept_and_name(
     )
 
 
+# --- Filial (hudud) bo'yicha xodimlar ------------------------------------ #
+# Bo'lim nomi filialmi: "Sirdaryo BXM", "... bank xizmatlari markazi".
+# "Filiallar bilan ishlash departamenti" — filial EMAS.
+_BRANCH_DEPT_RE = re.compile(
+    r"\b(bxm|bxo|filiali?|bank xizmatlari (?:markazi|ofisi))\b", re.IGNORECASE
+)
+_ADMIN_STEMS = ("viloyat", "shahar", "shahr", "tuman")
+# Savolning o'zini bildiruvchi so'zlar — bo'lim/lavozim nomi emas
+_TOPIC_STOP = {"si", "ni", "ning", "da", "ga", "dagi", "nomeri", "nomerlari"}
+
+
+def _branch_words(text: str) -> frozenset[str]:
+    """Filialni ajratuvchi so'zlar: "Sirdaryo viloyati BXM" -> {"sirdaryo"}."""
+    return frozenset(
+        w
+        for w in _words(_drop_apos(to_latin(text)))
+        if len(w) >= 4
+        and not _is_dept_stopword(w)
+        and not w.startswith(_ADMIN_STEMS)
+    )
+
+
+def _branches(emps: list[dict[str, Any]]) -> dict[frozenset[str], str]:
+    """Bazadagi filiallar: ajratuvchi so'zlar -> bo'lim nomi."""
+    out: dict[frozenset[str], str] = {}
+    for e in emps:
+        dept = str(e.get("department") or "").strip()
+        if not dept or not _BRANCH_DEPT_RE.search(dept):
+            continue
+        key = _branch_words(dept)
+        # Bir filial ikki xil yozilgan: "SIRDARYO BXM" o'rniga "Sirdaryo BXM"
+        if key and (key not in out or out[key].isupper()):
+            out[key] = dept
+    return out
+
+
+def _is_known_surname(emps: list[dict[str, Any]], word: str) -> bool:
+    """So'z bazadagi xodimning familiyasimi ("buxorov" — Buxoro emas)."""
+    stem = _strip_uz_suffix(word)
+    return stem.endswith(("ov", "ev", "ova", "eva")) and bool(
+        _score_by_name(emps, [stem])
+    )
+
+
+def _asked_branch(
+    emps: list[dict[str, Any]], q_lower: str
+) -> tuple[frozenset[str], str, set[str]] | None:
+    """Savolda qaysi filial: (ajratuvchi so'zlar, nomi, savoldagi so'zlari).
+
+    Avval aniq ("sirdaryo", "sirdaryoning"), topilmasa bir-ikki harf xatosi
+    bilan ("Sirsaryo"). Kimningdir ismi bo'lgan so'z xato yozilgan joy deb
+    OLINMAYDI ("Buxorov" — familiya)."""
+    qwords = [w for w in _words(_drop_apos(q_lower)) if not _is_known_surname(emps, w)]
+    branches = _branches(emps)
+
+    def exact(w: str, t: str) -> bool:
+        return w == t or (w.startswith(t) and _is_suffix_tail(w[len(t):]))
+
+    full = [
+        (key, {w for w in qwords if any(exact(w, t) for t in key)})
+        for key in branches
+        if all(any(exact(w, t) for w in qwords) for t in key)
+    ]
+    if full:
+        # Nomi to'liqroq filial ustun
+        key, used = max(full, key=lambda kw: sum(len(t) for t in kw[0]))
+        return key, branches[key], used
+
+    best: tuple[float, frozenset[str], set[str]] | None = None
+    tie = False
+    for w in qwords:
+        stem = _strip_uz_suffix(w)
+        if len(stem) < _NAME_SIMILARITY_MIN_LEN or stem in _QUERY_STOP:
+            continue
+        for key in branches:
+            if len(key) != 1:
+                continue
+            (t,) = key
+            ratio = SequenceMatcher(None, stem, t).ratio()
+            if ratio < _NAME_SIMILARITY or _score_by_name(emps, [stem]):
+                continue
+            if best is None or ratio > best[0]:
+                best, tie = (ratio, key, {w}), False
+            elif ratio == best[0] and key != best[1]:
+                tie = True
+    if best is None or tie:
+        return None
+    return best[1], branches[best[1]], best[2]
+
+
+def _org_tokens(e: dict[str, Any], fields: tuple[str, ...]) -> list[str]:
+    return _words(_drop_apos(to_latin(" ".join(str(e.get(k) or "") for k in fields))))
+
+
+def _topic_words(q_lower: str, used: set[str]) -> list[str]:
+    """Savoldagi bo'lim/lavozim so'zlari ("kichik", "biznes", "rahbari")."""
+    out: list[str] = []
+    for w in _words(_drop_apos(q_lower)):
+        stem = _strip_uz_suffix(w)
+        if (
+            w in used
+            or len(stem) < 2
+            or stem.isdigit()
+            or {w, stem} & (_FOLLOWUP_STOP | _BROAD_QUESTION_STOPWORDS | _TOPIC_STOP)
+            or _is_ip_word(w)
+            or _mentions_employee_word({w})
+            or _is_dept_stopword(stem)
+            or stem.startswith((*_BRANCH_MARKERS, *_ADMIN_STEMS, "raqam", "telefon"))
+        ):
+            continue
+        out.append(stem)
+    return out
+
+
+def _branch_employees(
+    emps: list[dict[str, Any]], q_lower: str
+) -> tuple[list[dict[str, Any]], str | None] | None:
+    """Filial xodimlari ("Sirdaryo IPsi", "Sirdaryo kichik biznes ip").
+
+    Filialning o'z xodimlari va boshqa bo'limda turib shu filialga biriktirilgan
+    xodimlar ("Katta nazoratchi (Sirdaryo BXM bo'yicha)"). Savolda lavozim yoki
+    yo'nalish ham bo'lsa — shular ichidan; topilmasa bu OCHIQ aytiladi va filial
+    ro'yxati beriladi (boshqa departament emas)."""
+    asked = _asked_branch(emps, q_lower)
+    if asked is None:
+        return None
+    key, label, used = asked
+
+    def belongs(e: dict[str, Any]) -> bool:
+        dept = str(e.get("department") or "")
+        if _BRANCH_DEPT_RE.search(dept):
+            return _branch_words(dept) == key
+        text = f"{e.get('division') or ''} {e.get('position') or ''}"
+        return bool(_BRANCH_DEPT_RE.search(text)) and key <= _branch_words(text)
+
+    members = _sort_by_ip([e for e in emps if belongs(e)])
+    if not members:
+        return None
+
+    topics = _topic_words(q_lower, used)
+    org = {t for e in emps for t in _org_tokens(e, ("department", "division", "position"))}
+    known = [t for t in topics if _token_fits(t, list(org))]
+    unknown = [t for t in topics if t not in known]
+    # Ism ("sirdaryo bxm maftuna") — lavozim so'zi emas
+    names = [t for t in unknown if len(t) >= 4 and _score_by_name(emps, [t])]
+    if names:
+        named = _score_by_name(members, names)
+        if named:
+            return named, None
+        who = " ".join(t.capitalize() for t in names)
+        elsewhere = _score_by_name(emps, names)
+        return elsewhere, (
+            f"«{label}» bo'limida «{who}» ismli xodim topilmadi. "
+            f"Boshqa bo'limlarda «{who}» ismli {len(elsewhere)} ta xodim bor:"
+        )
+
+    if not known:
+        return members, f"{label} xodimlari ({len(members)} ta):"
+    fit = [
+        e
+        for e in members
+        if all(
+            _token_fits(t, _org_tokens(e, ("department", "division", "position")))
+            for t in known
+        )
+    ]
+    phrase = " ".join(topics)
+    if fit and not unknown:
+        return fit, None
+    if fit:
+        return fit, (
+            f"«{label}» bo'yicha «{phrase}» so'roviga aynan mos xodim topilmadi. "
+            "Eng yaqin lavozimdagilar:"
+        )
+    return members, (
+        f"«{label}» bo'yicha «{phrase}» xodimi topilmadi. "
+        "Filial xodimlari — kerakli odamni ulardan so'rashingiz mumkin:"
+    )
+
+
+def _inexact_dept_note(found: list[dict[str, Any]], q_lower: str) -> str | None:
+    """Bo'lim nomi faqat QISMAN mos kelgan va savolda uning oldida boshqa
+    aniqlovchi bor ("KICHIK biznes" -> "Chakana biznes") — bu boshqa bo'lim.
+    Ilgari u so'ralgan bo'limdek, ogohlantirishsiz qaytarilardi."""
+    dept = str(found[0].get("department") or "").strip()
+    toks = [
+        t
+        for t in _words(_drop_apos(to_latin(dept)))
+        if len(t) >= 2 and not _is_dept_stopword(t) and t not in _QUERY_STOP
+    ]
+    qlist = _words(_drop_apos(q_lower))
+    if all(_dept_token_hit(t, set(qlist), fuzzy=True) for t in toks):
+        return None
+    hit = [
+        i
+        for i, w in enumerate(qlist)
+        if any(_dept_token_hit(t, {w}, fuzzy=True) for t in toks)
+    ]
+    org = {t for e in found for t in _org_tokens(e, ("department", "division", "position"))}
+    for i in hit:
+        if i == 0 or i - 1 in hit:
+            continue
+        prev = _topic_words(qlist[i - 1], set())
+        if prev and len(prev[0]) >= 4 and not _token_fits(prev[0], list(org)):
+            return (
+                f"«{prev[0]} {_strip_uz_suffix(qlist[i])}» nomiga aynan mos bo'lim "
+                f"topilmadi. Eng yaqini — {dept}, kerakli odamni shu bo'limdan "
+                "so'rashingiz mumkin:"
+            )
+    return None
+
+
+def _division_employees(
+    emps: list[dict[str, Any]], qwords: set[str]
+) -> list[dict[str, Any]] | None:
+    """Savolda bo'linma nomi TO'LIQ aytilgan va u departament nomidan aniqroq
+    mos ("Masofaviy kanallarni rivojlantirish bo'limi") — uning xodimlari.
+    Departament shunchalik mos bo'lsa — u ustun ("Kredit departamenti" so'rovi
+    filiallardagi "Kredit bo'limi" larni yig'ib kelmasin)."""
+
+    def base(text: str) -> int:
+        return _place_score(text, qwords, True, coverage=False)
+
+    depts = {str(e.get("department") or "") for e in emps}
+    best_dept = max((base(d) for d in depts if d), default=0)
+    divisions = {str(e.get("division") or "").strip() for e in emps} - {""}
+    # dept_intent=False — nomning HAMMA ajratuvchi so'zi savolda bo'lishi shart
+    full = {d for d in divisions if _place_score(d, qwords, False, coverage=False)}
+    if not full:
+        return None
+    best = max(base(d) for d in full)
+    if best <= best_dept:
+        return None
+    chosen = {d for d in full if base(d) == best}
+    return _sort_by_ip([e for e in emps if str(e.get("division") or "").strip() in chosen])
+
+
+def _similar_departments(
+    emps: list[dict[str, Any]], q_lower: str, found: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Topilgan bo'limdan boshqa, lekin savoldagi bo'lim so'zlarining hammasi
+    nomida bor bo'limlar xodimlari: "Anderrayting departamenti" so'ralganda
+    "Kredit anderraytingi departamenti". Balki bir bo'limning ikki xil nomi,
+    balki yo'q — kod buni bilmaydi, shuning uchun ro'yxatga JIM aralashtirmaydi."""
+    depts = {str(e.get("department") or "").strip() for e in found}
+    if len({_dept_key(d) for d in depts}) != 1:
+        return []
+    qwords = set(_words(_drop_apos(q_lower)))
+
+    def score(dept: str) -> int:
+        return _place_score(dept, qwords, True, coverage=False)
+
+    base = max(score(d) for d in depts)
+    own = {d.casefold() for d in depts}
+    if not base:
+        return []
+    cache: dict[str, int] = {}
+    out = []
+    for e in emps:
+        dept = str(e.get("department") or "").strip()
+        if not dept or dept.casefold() in own or _BRANCH_DEPT_RE.search(dept):
+            continue
+        # Faylda u boshqa departamentning bo'linmasi bo'lishi ham mumkin:
+        # "KREDIT DEPARTAMENTI" / "Anderrayting boshqarmasi"
+        for text in (dept, str(e.get("division") or "").strip()):
+            if text and text not in cache:
+                cache[text] = score(text)
+        if max(cache.get(dept, 0), cache.get(str(e.get("division") or "").strip(), 0)) >= base:
+            out.append(e)
+    return _sort_by_ip(out)
+
+
+def _join_file_unit(
+    people: list[dict[str, Any]],
+    users: list[dict[str, Any]],
+    q_lower: str,
+    found: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], str] | None:
+    """Topilgan bo'lim FAQAT users jadvalida bor (fayldagi hech kim shu nom
+    ostida emas) — demak fayl uni boshqacha nomlagan. Fayldagi shu so'zli
+    bo'lim/bo'linma xodimlari ro'yxatga qo'shiladi. Faylda ham shu nomli bo'lim
+    bo'lsa — None: nomi o'xshash boshqa bo'lim aralashtirilmaydi."""
+    own = {id(u) for u in users}
+    if not found or any(id(e) not in own for e in found):
+        return None
+    similar = [
+        e for e in _similar_departments(people, q_lower, found) if id(e) not in own
+    ]
+    if not similar:
+        return None
+    emps = _sort_by_ip([*found, *similar])
+    dept = str(found[0].get("department") or "").strip()
+    return emps, f"{dept} va unga mos bo'limlar xodimlari (jami {len(emps)} ta):"
+
+
+def _dept_key(dept: str) -> frozenset[str]:
+    """Bo'lim nomining yozilishidan qat'i nazar kaliti: "ANDERAYTING
+    DEPARTAMENTI" va "Anderrayting departamenti" — bitta."""
+    return frozenset(
+        _dept_canon(w)
+        for w in _words(_drop_apos(to_latin(dept)))
+        if not _is_dept_stopword(w)
+    )
+
+
+def _one_dept_note(found: list[dict[str, Any]]) -> str | None:
+    """Bitta bo'lim ikki xil yozilgan — bu bo'lim ro'yxati, tanlov emas."""
+    depts = [str(e.get("department") or "").strip() for e in found]
+    names = list(dict.fromkeys(depts))
+    if len(names) < 2 or len({_dept_key(d) for d in names}) != 1:
+        return None
+    label = next((d for d in names if not d.isupper()), names[0])
+    return f"{label} xodimlari ({len(found)} ta):"
+
+
+def _similar_dept_note(
+    emps: list[dict[str, Any]], q_lower: str, found: list[dict[str, Any]]
+) -> str | None:
+    similar = _similar_departments(emps, q_lower, found)
+    if not similar:
+        return None
+    counts: dict[str, int] = {}
+    qwords = set(_words(_drop_apos(q_lower)))
+    for e in similar:
+        dept = str(e.get("department") or "").strip()
+        if not _place_score(dept, qwords, True, coverage=False):
+            dept = str(e.get("division") or "").strip()  # bo'linma nomi mos kelgan
+        counts[dept] = counts.get(dept, 0) + 1
+    names = ", ".join(f"«{d}» ({n} ta)" for d, n in list(counts.items())[:3])
+    dept = str(found[0].get("department") or "").strip()
+    return (
+        f"{dept} xodimlari ({len(found)} ta). Nomi o'xshash bo'lim ham bor: {names} — "
+        f"ular ham kerak bo'lsa, «hammasini» deb yozing:"
+    )
+
+
+def _all_employees(
+    people: list[dict[str, Any]], q_lower: str, found: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], str]:
+    """Xodim ro'yxatidan keyin "hammasini": ro'yxat + nomi o'xshash bo'limlar.
+    Boshqa xodim bo'lmasa, bu ochiq aytiladi. Raqamsizlar ko'rsatilmaydi,
+    faqat nechta ekani yoziladi."""
+    reachable = [p for p in people if _has_contact(p)]
+    similar = _similar_departments(reachable, q_lower, found)
+    emps = [*found, *similar]
+    depts = list(dict.fromkeys(str(e.get("department") or "").strip() for e in found))
+    label = f"«{depts[0]}»" if len(depts) == 1 and depts[0] else "Shu so'rov"
+    if similar:
+        note = f"{label} va nomi o'xshash bo'limlar xodimlari ({len(emps)} ta)."
+    else:
+        note = f"{label} bo'yicha bazada raqami bor xodimlar — {len(emps)} ta, boshqasi yo'q."
+    hidden = 0
+    if len(depts) == 1 and _place_score(
+        depts[0], set(_words(_drop_apos(q_lower))), True, coverage=False
+    ):
+        names = {str(e.get("department") or "").strip().casefold() for e in emps}
+        hidden = sum(
+            1
+            for p in people
+            if not _has_contact(p)
+            and str(p.get("department") or "").strip().casefold() in names
+        )
+    if hidden:
+        note += f" Raqami kiritilmagan yana {hidden} ta xodim bor."
+    return emps, note
+
+
 def _match_employees(
     emps: list[dict[str, Any]], q_lower: str
 ) -> list[dict[str, Any]]:
@@ -893,6 +1318,10 @@ def _match_employees_ex(
     # belgisi ("kredit", "karta"...) bo'lgan savol bu yo'lga kiritilmaydi.
     dept_intent = _has_employee_intent(q_lower)
     name_only = not dept_intent and not _has_non_employee_signal(q_lower)
+    if dept_intent:
+        branch = _branch_employees(emps, q_lower)
+        if branch is not None:
+            return branch
     if dept_intent or name_only:
         # MUHIM: bo'limlar bo'ylab TARTIBLANGAN holda yuramiz va ENG YAXSHI
         # moslikni tanlaymiz. Ilgari tartibsiz set bo'ylab yurib BIRINCHI mos
@@ -904,11 +1333,14 @@ def _match_employees_ex(
         # faylda "SHAHRISABZ BXM" — bir filial, ikkalasidagi xodimlar chiqadi.
         branch_q = any(m in q_lower for m in _BRANCH_MARKERS)
         cache: dict[str, int] = {}
+        # Xodimning familiyasi joy nomi emas: "Buxorov ip raqami" Buxoro
+        # filialiga tushib ketardi ("buxorov" "buxoro" bilan boshlanadi)
+        place_words = {w for w in qwords if not _is_known_surname(emps, w)}
 
         def place(text: str) -> int:
             if text not in cache:
                 cache[text] = _place_score(
-                    text, qwords, dept_intent, coverage=not branch_q
+                    text, place_words, dept_intent, coverage=not branch_q
                 )
             return cache[text]
 
@@ -919,8 +1351,18 @@ def _match_employees_ex(
                 sc = max(sc, place(str(e.get("position", ""))))
             if sc:
                 scored.append((sc, e))
+        if dept_intent and not branch_q:
+            by_division = _division_employees(emps, place_words)
+            if by_division is not None:
+                return by_division, None
         if scored:
             found, note = _dept_and_name(scored, emps, q_lower)
+            if note is None and found:
+                note = (
+                    _inexact_dept_note(found, q_lower)
+                    or _similar_dept_note(emps, q_lower, found)
+                    or _one_dept_note(found)
+                )
             return _sort_by_ip(found), note
 
     # 4) F.I.SH — QISMAN moslash: savoldagi so'z ism/familiyaning boshiga mos
@@ -1377,7 +1819,7 @@ def _has_employee_intent(q_lower: str) -> bool:
     if len(q_lower) > _EMPLOYEE_HINT_MAX_CHARS:
         return False
     words = set(_words(q_lower))
-    if "ip" in words:
+    if any(_is_ip_word(w) for w in words):
         return True
     # Ruscha belgilar ham bor: ruscha savol lotinga o'girilmaydi (execute_stream)
     if _mentions_employee_word(words) or any(p in q_lower for p in _EMPLOYEE_PHRASES):
@@ -2327,6 +2769,27 @@ _FOLLOWUP_STOP = _QUERY_STOP | {
 }
 
 
+# "Hammasini", "barcha xodimlarini ber", "to'liq ro'yxat", "все" — oldingi xodim
+# ro'yxatining davomi. Savolda boshqa mazmunli so'z bo'lsa ("barcha filiallar
+# manzili") — yangi savol.
+_ALL_STEMS = ("hamma", "barcha", "toliq", "qolgan", "boshqalar", "vse", "ostaln")
+_ALL_FILLERS = (
+    "xodim", "hodim", "royxat", "ber", "keltir", "korsat", "chiqar", "kerak",
+    "yubor", "tashla", "ayt", "ham", "yana", "ularni", "shularni", "ni",
+    "iltimos", "menga", "sotrudnik", "pokaji", "dayte", "spisok",
+)
+_ALL_MAX_WORDS = 5
+
+
+def _asks_all(question: str) -> bool:
+    words = _words(_drop_apos(to_latin(question).lower()))
+    if not words or len(words) > _ALL_MAX_WORDS:
+        return False
+    return any(w.startswith(_ALL_STEMS) for w in words) and all(
+        w.startswith(_ALL_STEMS + _ALL_FILLERS) for w in words
+    )
+
+
 def _employee_list_question(history: list[ChatTurn] | None) -> str | None:
     """Oxirgi bot javobi XODIM javobi bo'lsa — uni chiqargan foydalanuvchi
     savoli, aks holda None. Kirillcha javob ham tanib olinadi."""
@@ -2337,11 +2800,25 @@ def _employee_list_question(history: list[ChatTurn] | None) -> str | None:
         return None
     if _EMP_ANSWER_MARKER not in to_latin(last.content).lower():
         return None
+    # "Hammasini" dan keyingi savol — ro'yxatni chiqargan asl savolga tayanadi
+    if _asks_all(prev.content) and len(history) >= 4:
+        return _employee_list_question(history[:-2])
     return prev.content
 
 
 def _is_role_word(word: str) -> bool:
     return word.startswith(_ROLE_STEMS)
+
+
+def _token_fits(w: str, toks: list[str]) -> bool:
+    """Savol so'zi xodim ma'lumotidagi so'zlardan biriga mosmi."""
+    if _is_role_word(w):
+        return any(_is_role_word(t) for t in toks)
+    if len(w) < 4:
+        return w in toks  # "IT", "HR" — faqat aynan
+    return any(
+        _common_prefix_len(w, t) >= max(4, min(len(w), len(t)) - 2) for t in toks
+    )
 
 
 def _refine_employee_list(
@@ -2364,23 +2841,13 @@ def _refine_employee_list(
     if not words or len(words) > _FOLLOWUP_MAX_WORDS:
         return None
 
-    def word_fits(w: str, toks: list[str]) -> bool:
-        if _is_role_word(w):
-            return any(_is_role_word(t) for t in toks)
-        if len(w) < 4:
-            return w in toks  # "IT", "HR" — faqat aynan
-        return any(
-            _common_prefix_len(w, t) >= max(4, min(len(w), len(t)) - 2)
-            for t in toks
-        )
-
     out = []
     for e in emps:
         text = " ".join(
             str(e.get(k, "")) for k in ("fish", "department", "division", "position")
         )
         toks = _words(_drop_apos(to_latin(text)))
-        if all(word_fits(w, toks) for w in words):
+        if all(_token_fits(w, toks) for w in words):
             out.append(e)
     return out or None
 
