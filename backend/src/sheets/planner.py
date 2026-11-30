@@ -31,7 +31,7 @@ from src.sheets.compute import (
     default_specs,
     unit_of,
 )
-from src.sheets.profile import Column, Table, norm
+from src.sheets.profile import Column, Table, code_kind, is_measure_name, norm
 from src.sheets.prompts import INSIGHT_SYSTEM, PLAN_SYSTEM, lang_rule
 
 logger = get_logger(__name__)
@@ -45,7 +45,9 @@ _MAX_PROFILE_CHARS = 24_000
 _DEFAULT_CONTEXT = 32_768
 _CHARS_PER_TOKEN = 2.5
 _RESERVE_TOKENS = 4_000
-PLAN_MAX_TOKENS = 1500
+PLAN_MAX_TOKENS = 4000
+MAX_LABEL = 60
+ROLES = ("amount", "count", "rate", "category", "date", "person", "code", "id", "other")
 PLAN_TIMEOUT = 120.0
 INSIGHT_MAX_TOKENS = 900
 INSIGHT_TIMEOUT = 60.0
@@ -57,6 +59,18 @@ PLAN_SCHEMA: dict[str, Any] = {
         "table": {"type": "integer"},
         "title": {"type": "string"},
         "about": {"type": "string"},
+        "columns": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "role": {"type": "string", "enum": list(ROLES)},
+                    "label": {"type": "string"},
+                },
+                "required": ["id", "role", "label"],
+            },
+        },
         "kpis": {
             "type": "array",
             "items": {
@@ -84,7 +98,7 @@ PLAN_SCHEMA: dict[str, Any] = {
             },
         },
     },
-    "required": ["table", "title", "about", "kpis", "charts"],
+    "required": ["table", "title", "about", "columns", "kpis", "charts"],
 }
 
 INSIGHT_SCHEMA: dict[str, Any] = {
@@ -110,6 +124,8 @@ class Plan:
     about: str = ""
     kpis: list[KpiSpec] = field(default_factory=list)
     charts: list[ChartSpec] = field(default_factory=list)
+    roles: dict[str, str] = field(default_factory=dict)
+    labels: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -147,6 +163,8 @@ def _column_line(c: Column, table: Table) -> str:
         parts.append("total of other columns" if c.is_total else "additive" if c.additive else "not additive")
     if unit := unit_of(c, table):
         parts.append(f"unit: {unit}")
+    if c.unique == 1:
+        parts.append("same value in every row")
     if c.kind != "id":
         vals = [v for v in c.values if v is not None]
         parts.append(f"unique: {c.unique}")
@@ -215,6 +233,11 @@ def parse_plan(data: Any) -> Plan | None:
                 title=_str(c.get("title"), 90),
             )
         )
+    cols = data.get("columns")
+    for c in cols if isinstance(cols, list) else []:
+        if isinstance(c, dict) and isinstance(c.get("id"), str):
+            plan.roles[c["id"]] = str(c.get("role") or "")
+            plan.labels[c["id"]] = _str(c.get("label"), MAX_LABEL)
     for k in data.get("kpis") or []:
         if isinstance(k, dict):
             plan.kpis.append(KpiSpec(str(k.get("y") or ""), str(k.get("agg") or "sum")))
@@ -237,7 +260,7 @@ def _clean_text(text: str, allowed: str) -> str:
 
 
 def _allowed_text(table: Table, filename: str) -> str:
-    parts = [filename, table.sheet, table.title, str(table.n_rows), *(c.name for c in table.columns)]
+    parts = [filename, table.sheet, table.title, str(table.n_rows), *(c.raw for c in table.columns)]
     for c in table.columns:
         if c.kind == "year":
             parts += [str(v) for v in set(c.values) if v is not None]
@@ -291,7 +314,47 @@ async def make_report(
     return None
 
 
+def apply_meaning(table: Table, plan: Plan, lang: str) -> None:
+    """Model aytgan ustun ma'nosi va tushunarli nomi.
+
+    Ma'no faqat CHEKLAYDI: kod/identifikator hisobdan chiqadi, stavka
+    qo'shilmaydi. Kod topgan cheklovni (INN, foiz) model bekor qila olmaydi."""
+    for c in table.columns:
+        role = plan.roles.get(c.id, "")
+        # "CREDIT_AMOUNT" ni model adashib kod desa ham, summa hisobdan chiqmaydi
+        if c.kind == "number" and role in {"code", "id", "person"} and is_measure_name(c.key):
+            continue
+        if c.kind in {"number", "percent", "year"} and role in {"code", "id", "person"}:
+            c.values = [None if v is None else _short(v) for v in c.values]
+            c.kind = code_kind(c.values) if role == "code" else "id"
+            c.additive = False
+            c.ratio = None
+        elif c.kind == "text" and role == "id":
+            c.kind = "id"
+        elif c.kind == "number" and role == "rate":
+            c.additive = False
+    gone = {c.id for c in table.columns if c.kind not in {"number"}}
+    for c in table.columns:
+        if c.ratio and gone & set(c.ratio):
+            c.ratio = None
+
+    taken = {c.name.casefold() for c in table.columns}
+    for c in table.columns:
+        label = plan.labels.get(c.id, "")
+        # Yangi son yoki takror nom — asl nomda qoladi
+        if not label or numbers_in(label) != numbers_in(c.name):
+            continue
+        if lang == "uz_cyrl":
+            label = to_cyrillic(label)
+        if norm(label) == norm(c.name) or label.casefold() in taken:
+            continue
+        taken.add(label.casefold())
+        c.source, c.name = c.name, label
+
+
 def _assemble(table: Table, plan: Plan | None, filename: str, lang: str) -> Report | None:
+    if plan is not None:
+        apply_meaning(table, plan, lang)
     allowed = _allowed_text(table, filename)
     cyr = lang == "uz_cyrl"
 
@@ -306,7 +369,11 @@ def _assemble(table: Table, plan: Plan | None, filename: str, lang: str) -> Repo
         specs = plan.charts
         charts = build_charts(table, specs, lang)
     by_model = bool(charts)
-    if len(charts) < MIN_CHARTS:
+    # Model tanlagani yetarli: standart reja faqat hech narsa qolmasa yoki
+    # taqqoslashga arziydigan summa bo'lsa qo'shiladi (aks holda sahifa
+    # ma'nosiz diagrammalar bilan to'lardi)
+    has_amounts = any(c.kind == "number" and c.additive for c in table.columns)
+    if not charts or (len(charts) < MIN_CHARTS and has_amounts):
         charts = build_charts(table, [*specs, *default_specs(table)], lang)
     if not charts:
         return None

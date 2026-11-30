@@ -30,6 +30,7 @@ MAX_CATEGORIES = 15
 DEFAULT_TOP = 10
 MAX_POINTS = 60
 MAX_SLICES = 6
+MIN_TREND = 3
 # Bitta diagrammadagi qatorlar kattaligi shundan ko'p farq qilsa — kichigi
 # chiziqqa yopishib, ko'rinmaydi
 _MAX_SCALE_RATIO = 50
@@ -91,7 +92,7 @@ _UNIT_RE = re.compile(
     r"(so'm|sum|som|uzs|usd|aqsh dollari|dollar|evro|eur|rub)\b"
     r"|\b(ming|mln|mlrd|trln|million|milliard)\b"
 )
-_COUNT_RE = re.compile(r"\bsoni\b|\bkolichestvo\b|\bkol-vo\b|\bdona\b|\bnafar\b|\bsht\b|\bxodim")
+_COUNT_RE = re.compile(r"\bcount\b|\bqty\b|\bquantity\b|\bsoni\b|\bkolichestvo\b|\bkol-vo\b|\bdona\b|\bnafar\b|\bsht\b|\bxodim")
 _SCALE_WORD_RE = re.compile(r"\b(?:ming|tis|mln|mlrd|trln|million|milliard)\b")
 
 
@@ -100,11 +101,11 @@ def unit_of(col: Column, table: Table) -> str:
         return "%"
     if col.kind != "number":
         return ""
-    m = _UNIT_RE.search(norm(col.name))
+    m = _UNIT_RE.search(col.key)
     if m:
         return m[0].strip()
     # Jadval ustidagi "mln so'm" faqat summalarga tegishli, soniga emas
-    if col.additive and not _COUNT_RE.search(norm(col.name)):
+    if col.additive and not _COUNT_RE.search(col.key):
         m = _UNIT_RE.search(norm(table.title))
         if m:
             return m[0].strip()
@@ -247,7 +248,7 @@ def period_columns(table: Table) -> list[Column]:
     """Davr ustunlari (oylar/yillar ustun bo'lib yozilgan jadval)."""
     cols = [
         c for c in table.columns
-        if c.kind in {"number", "percent"} and not c.is_total and _period_key(c.name)
+        if c.kind in {"number", "percent"} and not c.is_total and _period_key(c.raw)
     ]
     return cols if len(cols) >= 3 else []
 
@@ -260,7 +261,7 @@ def _columns_chart(table: Table, spec: ChartSpec, lang: str) -> Chart | None:
     # Bir davr ikki marta kelsa ("2025 — Kredit", "2025 — Omonat") — bitta
     # chiziqqa qo'yib bo'lmaydi
     names = [c.name for c in cols]
-    period = all(_period_key(n) for n in names)
+    period = all(_period_key(c.raw) for c in cols)
     short = [n.split("—")[-1].strip() for n in names]
     if period and len(set(short)) < len(short):
         return None
@@ -298,7 +299,11 @@ def _bar_type(labels: list[str]) -> str:
 
 def _drawable(chart: Chart) -> bool:
     values = [v for s in chart.series for v in s.values if v is not None]
-    return len(chart.labels) >= 2 and len(values) >= 2 and any(values)
+    if len(chart.labels) < 2 or len(values) < 2 or not any(values):
+        return False
+    # Hamma ustun bir xil (har mijozda 1 ta) — diagramma hech narsa aytmaydi
+    flat = len(chart.labels) >= 3 and len({round(v, 6) for v in values}) == 1
+    return not flat or chart.x_kind != "text"
 
 
 def build_chart(table: Table, spec: ChartSpec, lang: str) -> Chart | None:
@@ -344,7 +349,8 @@ def build_chart(table: Table, spec: ChartSpec, lang: str) -> Chart | None:
     grand = sum(v for v in firsts if v is not None) if additive else None
 
     chart_type = spec.type
-    if chart_type == "line" and not is_time:
+    # Ikki nuqtadan chiziq "tendensiya" bo'lib ko'rinadi — bu hali tendensiya emas
+    if chart_type == "line" and (not is_time or total_groups < MIN_TREND):
         chart_type = "bar"
     if chart_type == "donut" and (
         is_time or not additive or len(cols) > 1 or any((v or 0) < 0 for v in firsts) or not grand
@@ -483,6 +489,15 @@ def _row_name(table: Table, row: int) -> str:
     return ""
 
 
+def _period_kpi(table: Table, lang: str) -> Kpi | None:
+    """Ro'yxat qaysi kunlarni qamragani — birinchi sana ustuni bo'yicha."""
+    col = next((c for c in table.columns if c.kind == "date"), None)
+    days = sorted({d for d in col.values if d}) if col else []
+    if col is None or len(days) < 2:
+        return None
+    return Kpi(t(lang, "period"), f"{days[0]:%d.%m.%Y} – {days[-1]:%d.%m.%Y}", col.name)
+
+
 def build_kpis(table: Table, specs: list[KpiSpec], lang: str) -> list[Kpi]:
     out: list[Kpi] = []
     seen: set[tuple[str, str]] = set()
@@ -517,6 +532,9 @@ def build_kpis(table: Table, specs: list[KpiSpec], lang: str) -> list[Kpi]:
                 note,
             )
         )
+    # Summasi yo'q ro'yxat: faqat "Qatorlar soni" qolib ketmasin
+    if out and len(out) < 3 and (period := _period_kpi(table, lang)):
+        out.append(period)
     return out
 
 
@@ -547,7 +565,7 @@ def _chart_facts(chart: Chart, lang: str) -> list[Fact]:
         return out
     if chart.x_kind in _TIME_KINDS or chart.x_kind == "columns":
         (l1, a), (l2, b) = points[0], points[-1]
-        if a > 0 and b >= 0:
+        if len(points) >= MIN_TREND and a > 0 and b >= 0:
             if chart.unit == "%":
                 diff, pct = b - a, fmt_number(abs(b - a), lang) + " p.p."
                 if lang != "ru":
@@ -564,9 +582,9 @@ def _chart_facts(chart: Chart, lang: str) -> list[Fact]:
                     3.0,
                 )
             )
-        if len(points) >= 4:
+        if len(points) != MIN_TREND:
             lb, v = max(points, key=lambda p: p[1])
-            if lb not in (l1, l2):
+            if len(points) < MIN_TREND or lb not in (l1, l2):
                 out.append(Fact(t(lang, "fact_peak", y=name, name=lb, value=f(v)), [lb], "max", 1.0))
         return out
     lb, v = max(points, key=lambda p: p[1])
@@ -595,8 +613,8 @@ _FACT_RE = re.compile(r"\bfakt|\bamalda|\bbajarildi|\bhaqiqiy")
 
 def _plan_fact_columns(table: Table) -> tuple[Column, Column] | None:
     nums = [c for c in table.columns if c.kind == "number" and c.additive and not c.is_total]
-    plans = [c for c in nums if _PLAN_RE.search(norm(c.name))]
-    facts = [c for c in nums if _FACT_RE.search(norm(c.name))]
+    plans = [c for c in nums if _PLAN_RE.search(c.key)]
+    facts = [c for c in nums if _FACT_RE.search(c.key)]
     return (plans[0], facts[0]) if len(plans) == 1 and len(facts) == 1 else None
 
 

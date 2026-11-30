@@ -40,7 +40,7 @@ export default function SheetReportView({ report, words, s, onPickTable }: Props
       <div className={styles.charts}>
         {report.charts.map((c, i) => (
           // Toq sonda oxirgisi butun kenglikda — bo'sh katak qolmasin
-          <ChartCard key={i} chart={c} words={words} s={s} wide={i === report.charts.length - 1 && i % 2 === 0} />
+          <ChartCard key={i} chart={c} words={words} s={s} wide={report.charts.length > 1 ? i === report.charts.length - 1 && i % 2 === 0 : true} />
         ))}
       </div>
       {report.insights.length > 0 && (

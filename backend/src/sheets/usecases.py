@@ -38,6 +38,10 @@ def report_notes(table: Table, book: Workbook, lang: str) -> list[dict[str, str]
     if table.totals:
         names = list(dict.fromkeys(table.totals))[:_MAX_LISTED]
         notes.append(("info", t(lang, "note_totals", n=len(table.totals), names=", ".join(names))))
+    renamed = [c for c in table.columns if c.source]
+    if renamed:
+        names = ", ".join(f"{c.name} ({c.source})" for c in renamed[:12])
+        notes.append(("info", t(lang, "note_labels", names=names)))
     if table.sections:
         notes.append(("info", t(lang, "note_sections", n=table.sections)))
     if not book.truncated:

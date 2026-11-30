@@ -34,6 +34,17 @@ class Column:
     # Foiz ustuni = surat / maxraj (masalan bajarilishi = fakt / reja): umumiy
     # qiymat foizlar o'rtachasi emas, yig'indilar nisbati bo'lishi kerak
     ratio: tuple[str, str] | None = None
+    # Fayldagi asl nom, agar `name` tarjima qilingan bo'lsa (BNK_CODE -> Bank kodi)
+    source: str = ""
+
+    @property
+    def raw(self) -> str:
+        return self.source or self.name
+
+    @property
+    def key(self) -> str:
+        """Nomni qoidalar bilan solishtirish uchun — doim fayldagi asl nom."""
+        return name_key(self.raw)
 
     @property
     def unique(self) -> int:
@@ -72,6 +83,13 @@ def norm(text: str) -> str:
     """Solishtirish uchun: lotin, kichik harf, bitta apostrof."""
     text = to_latin(from_new_alphabet(text)).lower()
     return re.sub(r"[‘’ʻʼ`´]", "'", text).strip()
+
+
+def name_key(name: str) -> str:
+    """"BNK_CODE", "clientName" -> "bnk code", "client name": bazadan olingan
+    fayllarda ustun nomlari shunday yoziladi va so'z chegarasi ko'rinmaydi."""
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])|_+", " ", name)
+    return re.sub(r" +", " ", norm(spaced))
 
 
 def _digits_to_float(raw: str, comma_decimal: bool | None) -> float | None:
@@ -207,13 +225,26 @@ def parse_date(v: Cell) -> date | None:
 _ID_NAME_RE = re.compile(
     r"№|\bno?\b|\bt\s*/?\s*r\b|\btr\b|\bp\s*/\s*p\b|\binn\b|\bstir\b|\bpinfl\b|\bpnfl\b|"
     r"\bjshshir\b|\bmfo\b|\bid\b|\bkod[ia]?\b|\btel(?:efon)?\b|\bpasport\b|\braqami?\b|"
-    r"\bnomer\b|\bschet\b|\bx/r\b|\bh/r\b"
+    r"\bnomer\b|\bschet\b|\bx/r\b|\bh/r\b|"
+    r"\bcodes?\b|\baccount\b|\bacc\b|\brn\b|\brow\b|\brownum\b|\bnum(?:ber)?\b|\bphone\b|\bpan\b|"
+    r"\bpassport\b|\bbranch\b|\bfilial kodi\b|\bserial\b|\bsn\b|\bkey\b|\buid\b|\bguid\b|\bref\b"
 )
-_RATE_NAME_RE = re.compile(r"%|\bfoizda\b|\bulushi?\b|\bstavka(?:si)?\b|\bprotsent\b|\bdolya\b|^foizi?$")
+# Kod, lekin toifa bo'la oladi (filial kodi bo'yicha sanash mumkin)
+_CODE_NAME_RE = re.compile(r"\bcodes?\b|\bkod[ia]?\b|\bmfo\b|\bbranch\b")
+_MAX_CODE_GROUPS = 40
+# Summa yoki son ekani nomidan aniq — kod deb olinmaydi
+_MEASURE_RE = re.compile(
+    r"soni\b|summa|\bsum\b|\bamounts?\b|\bcount\b|\bqty\b|\bquantity\b|\bnumber of\b|\btotal\b|"
+    r"\bbalance\b|\bsaldo\b|qoldi[gq]|ostat|qiymat|\bto'lov|\bplatej|\bkredit|\bcredit|\bomonat|"
+    r"\bdeposit|\breja|\bplan|\bfakt|\bfact|\bdaromad|\bdoxod|\bxarajat|\brasxod|\bfoyda|\bpribil|"
+    r"kolichestvo|\baylanma|\boborot|\bjami|\bitogo"
+)
+_RATE_NAME_RE = re.compile(r"%|\bfoizda\b|\bulushi?\b|\bstavka(?:si)?\b|\bprotsent\b|\bdolya\b|^foizi?$|\brate\b|\bpercent\b|\bpct\b")
 # Son, lekin yig'indisi ma'nosiz
 _NON_ADDITIVE_RE = re.compile(
     r"\bkursi?\b|\bnarxi?\b|\btsena\b|o'rtacha|\bsredn|\byoshi?\b|\bvozrast\b|\breyting|"
-    r"koeffitsi|koeffits|\bball?i?\b|\bmuddati?\b|\bsrok\b|\bindeks"
+    r"koeffitsi|koeffits|\bball?i?\b|\bmuddati?\b|\bsrok\b|\bindeks|"
+    r"\bprice\b|\bage\b|\bavg\b|\baverage\b|\bscore\b|\bterm\b|\bindex\b"
 )
 _YEAR_NAME_RE = re.compile(r"\byili?\b|\bgod\b|\byear\b")
 _TOTAL_WORDS = {"jami", "itogo", "vsego", "total", "hammasi", "ji'mi"}
@@ -245,12 +276,23 @@ def _looks_like_id(values: list[Any]) -> bool:
     return len(lengths) == 1 and lengths.pop() >= 9 and any(int(v) % 10 for v in nums)
 
 
+def is_measure_name(key: str) -> bool:
+    return bool(_MEASURE_RE.search(key))
+
+
+def code_kind(values: list[Any]) -> Kind:
+    """Kod ustuni: takrorlansa — toifa (sanash mumkin), aks holda identifikator."""
+    filled = [v for v in values if v is not None]
+    unique = len(set(filled))
+    return "text" if 2 <= unique <= _MAX_CODE_GROUPS and unique * 2 <= len(filled) else "id"
+
+
 def build_column(cid: str, name: str, cells: list[Cell]) -> Column:
     filled = [c for c in cells if c is not None]
     if not filled:
         return Column(cid, name, "empty", [None] * len(cells))
     n = len(filled)
-    key = norm(name)
+    key = name_key(name)
 
     dates = [parse_date(c) for c in cells]
     if _share(sum(d is not None for d in dates), n):
@@ -274,20 +316,27 @@ def build_column(cid: str, name: str, cells: list[Cell]) -> Column:
         return Column(cid, name, "text", [None if c is None else _text(c) for c in cells])
 
     bad = n - ok
-    if _ID_NAME_RE.search(key) and "soni" not in key and "summa" not in key:
-        return Column(cid, name, "id", [None if c is None else _text(c) for c in cells])
+    measure = is_measure_name(key)
     got = [v for v in nums if v is not None]
+    as_text = [None if c is None else _text(c) for c in cells]
+    if _ID_NAME_RE.search(key) and not measure:
+        if _CODE_NAME_RE.search(key):
+            return Column(cid, name, code_kind(as_text), as_text)
+        return Column(cid, name, "id", as_text)
+    # Hamma qatorda bir xil son (bank kodi, tartib belgisi) — yig'indisi ma'nosiz
+    if n >= 3 and len(set(got)) == 1 and not measure:
+        return Column(cid, name, "id", as_text)
     if (
         all(v.is_integer() and 1990 <= v <= 2100 for v in got)
         and (_YEAR_NAME_RE.search(key) or (n >= 3 and max(got) - min(got) <= 15))
-        and not re.search(r"soni|summa", key)
+        and not measure
     ):
         return Column(cid, name, "year", [None if v is None else int(v) for v in nums], bad=bad)
     # Tartib raqami: 1, 2, 3, ... n
     if cid == "c1" and n >= 3 and got == [float(i) for i in range(1, len(got) + 1)]:
-        return Column(cid, name, "id", [None if c is None else _text(c) for c in cells])
+        return Column(cid, name, "id", as_text)
     if _looks_like_id(nums):
-        return Column(cid, name, "id", [None if c is None else _text(c) for c in cells])
+        return Column(cid, name, "id", as_text)
     pct = sum(isinstance(c, Pct) or (isinstance(c, str) and c.rstrip().endswith("%")) for c in filled)
     if pct / n >= 0.5 or _RATE_NAME_RE.search(key):
         return Column(cid, name, "percent", nums, bad=bad)

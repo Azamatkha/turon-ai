@@ -22,6 +22,7 @@ from src.sheets.compute import (
     unit_of,
 )
 from src.sheets.planner import (
+    apply_meaning,
     insight_ok,
     make_report,
     numbers_in,
@@ -303,6 +304,102 @@ async def test_report_from_model_plan() -> None:
     assert r is not None and r.by_model and len(r.charts) == 2
     assert r.about == "Filiallar bo'yicha kreditlar."  # to'qilgan sonli gap tushdi
     assert r.charts[0].title == "Kreditlar" and "77" not in r.charts[1].title
+
+
+# --- bazadan olingan ro'yxat (BNK_CODE, RN) -----------------------------------
+def _cards() -> Table:
+    """Haqiqiy fayl namunasi: virtual kartalar ro'yxati, summasi yo'q."""
+    return _table(
+        ["RN", "BNK_CODE", "CLIENT_NAME", "EMBOSSEDNAME", "FROMDATE", "CARDTYPE"],
+        [
+            [1, 10725, f"MIJOZ {i}", f"CLIENT {i}", date(2026, 10, 2 if i < 16 else 5), "VISA" if i % 3 else "HUMO"]
+            for i in range(18)
+        ],
+    )
+
+
+def test_codes_and_row_numbers_are_not_amounts() -> None:
+    kinds = {c.name: c.kind for c in _cards().columns}
+    assert kinds["BNK_CODE"] == "id" and kinds["RN"] == "id"
+
+
+@pytest.mark.parametrize("name", ["XYZ", "Belgi", "branchCode", "ACCOUNT_NO", "ROW_NUM"])
+def test_constant_or_coded_numbers_are_not_amounts(name: str) -> None:
+    tb = _table([name, "Summa"], [[10725, 5], [10725, 6], [10725, 7]])
+    assert tb.columns[0].kind == "id" and tb.columns[1].additive
+
+
+@pytest.mark.parametrize("name", ["CREDIT_AMOUNT", "Summa", "number of clients", "TOTAL_BALANCE", "Kredit soni"])
+def test_measures_stay_measures(name: str) -> None:
+    tb = _table(["Filial", name], [["A", 100], ["B", 100], ["C", 100]])
+    assert tb.columns[1].kind == "number" and tb.columns[1].additive
+
+
+def test_branch_code_is_a_category() -> None:
+    tb = _table(["BRANCH_CODE", "AMOUNT"], [[1000 + i % 3, i * 10] for i in range(12)])
+    assert tb.columns[0].kind == "text"
+    c = build_chart(tb, _spec("bar", "c1", ["c2"]), "uz")
+    assert c is not None and set(c.labels) == {"1000", "1001", "1002"}
+
+
+@pytest.mark.parametrize("lang", ["uz", "ru"])
+@pytest.mark.asyncio
+async def test_list_report_without_model_has_no_code_charts(lang: str) -> None:
+    r = await make_report(_ai(RuntimeError("off")), [_cards()], filename="f.xlsx", lang=lang)
+    assert r is not None
+    shown = " ".join([*(c.title for c in r.charts), *(k.label for k in r.kpis), *(f.text for f in r.facts)])
+    assert "BNK_CODE" not in shown and "RN" not in shown
+    # Har mijozda bittadan — bunday diagramma chizilmaydi; ikki kun — tendensiya emas
+    assert not any("MIJOZ 1" in c.labels for c in r.charts)
+    assert all(c.type != "line" for c in r.charts) and all(f.direction not in {"up", "down"} for f in r.facts)
+    assert any("02.10.2026 – 05.10.2026" in k.value for k in r.kpis)
+
+
+CARDS_PLAN = {
+    "table": 1,
+    "title": "Virtual kartalar",
+    "about": "Har bir qator bitta karta.",
+    "columns": [
+        {"id": "c1", "role": "id", "label": "Tartib raqami"},
+        {"id": "c2", "role": "code", "label": "Bank kodi"},
+        {"id": "c3", "role": "person", "label": "Mijoz"},
+        {"id": "c5", "role": "date", "label": "Boshlanish sanasi"},
+        {"id": "c6", "role": "category", "label": "Karta turi"},
+    ],
+    "kpis": [{"y": "c2", "agg": "sum"}, {"y": "", "agg": "count"}],
+    "charts": [
+        {"type": "line", "x": "c5", "y": [], "agg": "count", "title": "Kunlar bo'yicha"},
+        {"type": "bar", "x": "c3", "y": ["c2"], "agg": "sum", "title": "Kodlar"},
+        {"type": "donut", "x": "c6", "y": [], "agg": "count", "title": ""},
+    ],
+}
+
+
+@pytest.mark.asyncio
+async def test_labels_are_understandable() -> None:
+    r = await make_report(_ai(CARDS_PLAN), [_cards()], filename="f.xlsx", lang="uz")
+    assert r is not None and [c.type for c in r.charts] == ["bar", "donut"]
+    assert r.charts[0].subtitle == "soni · Boshlanish sanasi bo‘yicha"
+    assert r.charts[1].subtitle == "soni · Karta turi bo‘yicha"
+    assert [k.label for k in r.kpis] == ["Qatorlar soni", "Davr"]
+    assert r.table.columns[4].source == "FROMDATE"
+
+
+def test_model_cannot_turn_ids_into_amounts_but_can_restrict() -> None:
+    tb = _table(
+        ["Mijoz", "INN", "OPER", "Summa"],
+        [[f"M{i}", 301000000 + i * 7, 500 + i % 2, i * 10] for i in range(8)],
+    )
+    plan = parse_plan({"charts": [], "columns": [
+        {"id": "c2", "role": "amount", "label": "INN"},
+        {"id": "c3", "role": "code", "label": "Amaliyot kodi 77"},
+        {"id": "c4", "role": "code", "label": "Mijoz"},
+    ]})
+    assert plan is not None
+    apply_meaning(tb, plan, "uz")
+    assert [c.kind for c in tb.columns] == ["text", "id", "text", "number"]
+    # To'qilgan sonli yoki takror nom qabul qilinmaydi
+    assert [c.name for c in tb.columns] == ["Mijoz", "INN", "OPER", "Summa"]
 
 
 @pytest.mark.parametrize(

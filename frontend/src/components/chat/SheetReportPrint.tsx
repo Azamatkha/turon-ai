@@ -13,9 +13,10 @@ interface Props {
   onDone: () => void;
 }
 
-// A4 yotiq, 8mm chekka (96dpi): 281 x 194 mm
-const PAGE_W = 1062;
-const PAGE_H = 728;
+// A4 yotiq, 8mm chekka (96dpi) — 1062 x 733. Brauzer yoki printer o'z chekkasini
+// (10-12 mm) qo'ysa ham o'ng chet kesilmasin: biroz torroq.
+const PAGE_W = 1020;
+const PAGE_H = 690;
 const GAP = 10;
 
 /** Nechta diagramma bo'lsa, shuncha ustun: 5 ta -> 3 + 2. */
