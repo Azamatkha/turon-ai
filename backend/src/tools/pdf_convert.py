@@ -152,6 +152,15 @@ def _soffice_bin() -> str:
 
 async def office_to_pdf(data: bytes, ext: str, timeout: int) -> bytes:
     """Word/Excel/PowerPoint hujjatini LibreOffice orqali PDF'ga o'giradi."""
+    return await _soffice_convert(data, ext, "pdf", timeout)
+
+
+async def sheet_to_xlsx(data: bytes, ext: str, timeout: int) -> bytes:
+    """Eski Excel/ODS jadvalini LibreOffice orqali .xlsx ga o'giradi."""
+    return await _soffice_convert(data, ext, "xlsx", timeout)
+
+
+async def _soffice_convert(data: bytes, ext: str, target: str, timeout: int) -> bytes:
     check_office_magic(ext, data)
     soffice = _soffice_bin()
 
@@ -167,7 +176,7 @@ async def office_to_pdf(data: bytes, ext: str, timeout: int) -> bytes:
                 soffice,
                 "--headless", "--norestore", "--nolockcheck", "--nodefault",
                 f"-env:UserInstallation={profile.as_uri()}",
-                "--convert-to", "pdf",
+                "--convert-to", target,
                 "--outdir", str(workdir),
                 str(src),
                 stdout=asyncio.subprocess.PIPE,
@@ -183,13 +192,13 @@ async def office_to_pdf(data: bytes, ext: str, timeout: int) -> bytes:
                     "Hujjat juda murakkab — o'girish vaqti tugadi"
                 ) from None
 
-            out = workdir / "input.pdf"
+            out = workdir / f"input.{target}"
             if proc.returncode != 0 or not out.exists():
                 logger.error(
                     "[Convert] LibreOffice xatosi (.%s, kod %s): %s",
                     ext, proc.returncode, stderr.decode(errors="ignore")[-500:],
                 )
                 raise InstanceProcessingException(
-                    "Hujjatni PDF'ga o'girib bo'lmadi — fayl buzilgan yoki parol bilan himoyalangan"
+                    "Hujjatni o'girib bo'lmadi — fayl buzilgan yoki parol bilan himoyalangan"
                 )
             return out.read_bytes()

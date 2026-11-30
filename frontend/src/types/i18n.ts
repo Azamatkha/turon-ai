@@ -152,6 +152,26 @@ export interface ChatStaticStrings {
   convError: string;
   // Ichki raqamlar ma'lumotnomasi (bo'lim -> xodim -> IP raqam)
   dirTitle: string;
+  // Excel hisobot (SheetReportModal)
+  srTitle: string;
+  srHint: string;
+  srPrivacy: string;
+  srStepRead: string;
+  srStepPlan: string;
+  srStepWrite: string;
+  srCancel: string;
+  srPrint: string;
+  srInsights: string;
+  srBasis: string;
+  srShowTable: string;
+  srShowChart: string;
+  srTables: string;
+  srDefaultPlan: string;
+  srBadType: string;
+  srError: string;
+  srMln: string;
+  srMlrd: string;
+  srTrln: string;
   guidesTitle: string;
   guidesEmpty: string;
   guidesError: string;

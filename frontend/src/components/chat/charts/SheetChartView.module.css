@@ -1,0 +1,193 @@
+/* Excel hisobot diagrammalari. --sr-* tokenlari SheetReportModal (ekran) va
+   SheetReportPrint (chop etish) tomonidan beriladi. */
+
+.root {
+  min-width: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82em;
+  color: var(--sr-muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* --- Gorizontal ustunlar --- */
+.hbars {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.hrow {
+  display: grid;
+  grid-template-columns: minmax(70px, 32%) 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 20px;
+}
+
+.hname {
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sr-muted);
+}
+
+.htracks {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+}
+
+.htrack {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.hplot {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-height: 8px;
+}
+
+.hbar {
+  position: absolute;
+  top: 50%;
+  height: 14px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  transform: translateY(-50%);
+}
+
+.hval {
+  flex: 0 0 auto;
+  min-width: 64px;
+  color: var(--sr-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* --- Halqa --- */
+/* Chop etishda: kichik halqa, izoh doim yonida */
+.donutPrint > div {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.donutPrint > div > div:first-child {
+  width: 112px;
+  height: 112px;
+}
+
+.donut {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .donut > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .donut > div > div:first-child {
+    align-self: center;
+  }
+}
+
+/* --- Ustun / chiziq --- */
+.plot {
+  position: relative;
+  min-width: 0;
+}
+
+.plot svg {
+  display: block;
+}
+
+.grid {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.base {
+  stroke: var(--sr-muted);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+}
+
+.axis {
+  fill: var(--sr-muted);
+}
+
+.value {
+  fill: var(--sr-text);
+  font-weight: 600;
+}
+
+.ring {
+  stroke: var(--sr-surface);
+  stroke-width: 2;
+}
+
+.band {
+  fill: var(--chart-grid);
+}
+
+.tip {
+  position: absolute;
+  top: 6px;
+  z-index: 2;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--sr-border);
+  border-radius: 10px;
+  background: var(--sr-surface);
+  color: var(--sr-text);
+  font-size: 12.5px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.tipVal {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

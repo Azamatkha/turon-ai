@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   MdCurrencyExchange,
   MdDialpad,
+  MdInsights,
   MdOndemandVideo,
   MdOutlineAdminPanelSettings,
   MdPictureAsPdf,
@@ -17,6 +18,7 @@ import ReportModal from "./ReportModal";
 import MiniAppsMenu, { type MiniApp } from "./MiniAppsMenu";
 import DirectoryModal from "./DirectoryModal";
 import ConverterModal from "./ConverterModal";
+import SheetReportModal from "./SheetReportModal";
 import GuidesModal from "./GuidesModal";
 import HButton from "../common/HButton";
 import ChatExportMenu from "./ChatExportMenu";
@@ -55,6 +57,7 @@ export default function ChatHeader({
   const [ratesOpen, setRatesOpen] = useState(false);
   const [dirOpen, setDirOpen] = useState(false);
   const [convOpen, setConvOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [guidesOpen, setGuidesOpen] = useState(false);
 
   // Yangi mini-ilova qo'shish uchun shu ro'yxatga bitta yozuv qo'shiladi
@@ -62,6 +65,7 @@ export default function ChatHeader({
     { id: "rates", label: s.rates, icon: <MdCurrencyExchange size={22} />, onOpen: () => setRatesOpen(true) },
     { id: "calculator", label: s.calculator, icon: <FaCalculator size={19} />, onOpen: () => setCalcOpen(true) },
     { id: "converter", label: s.convTitle, icon: <MdPictureAsPdf size={22} />, onOpen: () => setConvOpen(true) },
+    { id: "sheet-report", label: s.srTitle, icon: <MdInsights size={22} />, onOpen: () => setSheetOpen(true) },
     { id: "directory", label: s.dirTitle, icon: <MdDialpad size={22} />, onOpen: () => setDirOpen(true) },
     { id: "edo-guides", label: s.guidesTitle, icon: <MdOndemandVideo size={22} />, onOpen: () => setGuidesOpen(true) },
   ];
@@ -177,6 +181,10 @@ export default function ChatHeader({
 
       {convOpen && (
         <ConverterModal tk={tk} isDark={isDark} s={s} onClose={() => setConvOpen(false)} />
+      )}
+
+      {sheetOpen && (
+        <SheetReportModal tk={tk} isDark={isDark} lang={lang} s={s} onClose={() => setSheetOpen(false)} />
       )}
 
       {dirOpen && (

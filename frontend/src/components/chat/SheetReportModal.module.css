@@ -1,0 +1,243 @@
+/* Excel hisobot oynasi. Yuklash holati ConverterModal bilan bir xil ko'rinishda,
+   tayyor hisobot esa keng oynada. --sr-* ranglari inline beriladi. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: fadeIn 0.18s ease both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 22px;
+  color: var(--sr-text);
+  box-shadow: 0 26px 70px rgba(15, 23, 42, 0.45);
+  backdrop-filter: var(--tu-glass-blur);
+  -webkit-backdrop-filter: var(--tu-glass-blur);
+  --tu-sb-size: 8px;
+}
+
+.large {
+  max-width: 1180px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.headTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.fileName {
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--sr-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.closeBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sr-muted);
+  cursor: pointer;
+}
+
+.primary,
+.secondary {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary {
+  border: none;
+  color: #fff;
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.secondary {
+  border: 1px solid var(--sr-border);
+  background: transparent;
+  color: var(--sr-text);
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 170px;
+  padding: 18px;
+  border: 1.5px dashed transparent;
+  border-radius: 14px;
+  background: var(--tu-glass-bg-soft);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.dropTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hint {
+  max-width: 420px;
+  color: var(--sr-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.privacy {
+  margin-top: 10px;
+  color: var(--sr-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.error {
+  margin-top: 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(220, 38, 38, 0.12);
+  color: #DC2626;
+  font-size: 13.5px;
+}
+
+.hidden {
+  display: none;
+}
+
+/* --- Tayyorlanmoqda --- */
+.busy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 8px 2px 2px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sr-muted);
+  font-size: 14.5px;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.mark {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid;
+  border-radius: 50%;
+  opacity: 0.35;
+}
+
+.passed .mark {
+  opacity: 1;
+}
+
+.active {
+  color: var(--sr-text);
+  font-weight: 600;
+}
+
+.active .mark {
+  border-top-color: transparent !important;
+  opacity: 1;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 520px) {
+  .overlay {
+    padding: 10px;
+  }
+
+  .modal {
+    padding: 16px;
+  }
+
+  .fileName {
+    max-width: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay {
+    animation: none;
+  }
+
+  .active .mark {
+    animation-duration: 3s;
+  }
+}

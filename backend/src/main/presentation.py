@@ -45,6 +45,7 @@ from src.guides import routers as guide_routers
 from src.knowledge import routers as knowledge_routers
 from src.notifications import routers as notification_routers
 from src.reports import routers as report_routers
+from src.sheets import routers as sheet_routers
 from src.system import routers as system_routers
 from src.telegram_bot import routers as telegram_bot_routers
 from src.tools import routers as tools_routers
@@ -149,6 +150,7 @@ def include_routers(app: FastAPI) -> None:
     )
     v1_router.include_router(report_routers.router, prefix="/reports", tags=["Reports"])
     v1_router.include_router(tools_routers.router, prefix="/tools", tags=["Tools"])
+    v1_router.include_router(sheet_routers.router, prefix="/tools", tags=["Tools"])
     v1_router.include_router(
         report_routers.admin_router, prefix="/admin/reports", tags=["Reports"]
     )
