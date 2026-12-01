@@ -8,6 +8,10 @@ export interface AdminUser {
   name: string;
   handle: string;
   dept: string;
+  // Departament ichidagi aniq bo'limi (faqat tarkibiy tuzilmadan)
+  unit?: string;
+  // Departament va lavozim tarkibiy tuzilmadan olingan — qo'lda o'zgartirilmaydi
+  fromStructure?: boolean;
   role: AdminRole;
   status: AdminStatus;
   // Mobil ilovada Face-ID verifikatsiyasidan o'tganmi (admin qo'lda ham tasdiqlay oladi)

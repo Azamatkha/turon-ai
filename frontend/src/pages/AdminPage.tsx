@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTheme } from "../contexts/ThemeContext";
 import { useLang } from "../hooks/useLang";
 import { adminDict } from "../locales";
 import type { AdminRole, AdminStatus, AdminUser, AdminView } from "../types/admin";
 import {
-  listUsers, createUser, changeRole, deleteUser, updateUser, getStats, type ApiUser, type BackendRole, type AdminUserUpdate,
+  listUsers, createUser, changeRole, deleteUser, updateUser, getUserPlaces, type ApiUser, type UserPlace, type BackendRole, type AdminUserUpdate,
 } from "../services/adminService";
 import { scrapeUrl, uploadText } from "../services/knowledgeService";
 import { listReports } from "../services/reportService";
@@ -88,11 +88,14 @@ const PATH_TO_VIEW: Record<string, AdminView> = {
   "api-docs": "apiDocs",
 };
 
-const mapUser = (u: ApiUser): AdminUser => ({
+// `place` — tarkibiy tuzilmadagi o'rni; topilmagan userda o'zining qiymatlari qoladi
+const mapUser = (u: ApiUser, place?: UserPlace): AdminUser => ({
   id: u.id,
   name: u.full_name,
   handle: "@" + u.username,
-  dept: u.department || "—",
+  dept: place?.department || u.department || "—",
+  unit: place?.unit ?? "",
+  fromStructure: !!place,
   role: toAdminRole(u.role),
   status: u.is_online ? "Online" : "Offline",
   verified: u.is_verified ?? true,
@@ -101,7 +104,7 @@ const mapUser = (u: ApiUser): AdminUser => ({
   docSeria: u.doc_seria ?? "",
   docNumber: u.doc_number ?? "",
   birthDate: u.birth_date ?? "",
-  position: u.position ?? "",
+  position: place?.position || u.position || "",
   phone: u.phone_number ?? "",
   ipNumber: u.ip_number ?? "",
   keywords: u.keywords ?? [],
@@ -149,8 +152,18 @@ export default function AdminPage() {
   // Holat filtri: "" — hammasi, aks holda faqat Online yoki Offline
   // Holat filtri: onlayn/oflayn yoki tasdiqlangan/tasdiqlanmagan
   const [statusFilter, setStatusFilter] = useState<UserFilter>("");
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [allDepts, setAllDepts] = useState<string[]>([]); // filter uchun barqaror ro'yxat
+  const [apiUsers, setApiUsers] = useState<ApiUser[]>([]);
+  // Qidiruvsiz oxirgi ro'yxat — bo'lim filtri qidiruv paytida qisqarmasin
+  const [everyone, setEveryone] = useState<ApiUser[]>([]);
+  const [places, setPlaces] = useState<Map<string, UserPlace>>(new Map());
+  const users = useMemo(() => apiUsers.map((u) => mapUser(u, places.get(u.id))), [apiUsers, places]);
+  const allDepts = useMemo(
+    () =>
+      [...new Set(everyone.map((u) => mapUser(u, places.get(u.id)).dept))]
+        .filter((d) => d !== "—")
+        .sort((a, b) => a.localeCompare(b)),
+    [everyone, places],
+  );
   const [navCollapsed, setNavCollapsed] = useState(false);
   // Sidebar'dagi "yangi murojaatlar" belgisi
   const [newReportsCount, setNewReportsCount] = useState(0);
@@ -178,14 +191,15 @@ export default function AdminPage() {
   const [manText, setManText] = useState("");
   const [knowledgeReloadKey, setKnowledgeReloadKey] = useState(0);
 
-  // Foydalanuvchilarni serverdan yuklash (qidiruv/bo'lim o'zgarsa qayta)
+  // Foydalanuvchilarni serverdan yuklash (qidiruv o'zgarsa qayta)
   const load = async () => {
     try {
-      const data = await listUsers(search, dept);
-      setUsers(data.map(mapUser));
+      const data = await listUsers(search);
+      setApiUsers(data);
+      if (!search.trim()) setEveryone(data);
       setPageError("");
     } catch (e) {
-      setUsers([]);
+      setApiUsers([]);
       setPageError(e instanceof Error ? e.message : t.usersLoadError);
     }
   };
@@ -194,21 +208,19 @@ export default function AdminPage() {
     const id = setTimeout(load, 250); // debounce
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, dept]);
+  }, [search]);
 
-  // Filter uchun barcha bo'limlar (filtrlangan userlardan emas — barqaror manba)
-  const refreshDepts = async () => {
+  // Departament va lavozim tarkibiy tuzilmadan. Kelmasa — userning o'z qiymatlari
+  const refreshPlaces = async () => {
     try {
-      const s = await getStats();
-      // Filtr — BARCHA foydalanuvchi bo'limlari (chatdan foydalanmaganlar ham)
-      setAllDepts(s.all_departments ?? []);
+      setPlaces(new Map((await getUserPlaces()).map((p) => [p.user_id, p])));
     } catch {
-      /* ignore */
+      /* huquqi yo'q yoki tuzilma hali sinxlanmagan */
     }
   };
 
   useEffect(() => {
-    refreshDepts();
+    refreshPlaces();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -274,7 +286,7 @@ export default function AdminPage() {
       });
       setAddOpen(false);
       await load();
-      await refreshDepts(); // yangi bo'lim qo'shilgan bo'lishi mumkin
+      await refreshPlaces(); // yangi xodim tuzilmada bo'lishi mumkin
     } catch (e) {
       // masalan username band bo'lsa — modal ochiq qoladi va xato ko'rsatiladi
       setAddErr(e instanceof Error ? e.message : t.saveFailed);
@@ -314,6 +326,7 @@ export default function AdminPage() {
   const onUpdateUser = async (id: string, input: AdminUserUpdate) => {
     await updateUser(id, input);
     await load();
+    await refreshPlaces(); // ismi o'zgargan bo'lsa — tuzilmadagi o'rni ham
   };
 
   const handle = "@" + fUser.trim();
@@ -395,9 +408,9 @@ export default function AdminPage() {
     }
   };
 
-  // Holat filtridan o'tgan userlar; filial ro'yxatidagi sonlar ham shulardan —
+  // Bo'lim va holat filtridan o'tgan userlar; filial ro'yxatidagi sonlar ham shulardan —
   // masalan "Tasdiqlangan" tanlansa, har filialdan nechtasi o'tgani ko'rinadi.
-  const statusUsers = users.filter((u) => matchesFilter(u, statusFilter));
+  const statusUsers = users.filter((u) => (!dept || u.dept === dept) && matchesFilter(u, statusFilter));
   const branchCounts = new Map<string, number>();
   for (const u of statusUsers) {
     const b = userBranch(u.dept, u.position);

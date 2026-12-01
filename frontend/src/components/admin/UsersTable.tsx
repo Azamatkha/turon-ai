@@ -72,7 +72,10 @@ function HoverRow({ user, last, index, onChangeRole, onToggleVerified, onDelete,
           <div className={styles.userHandle}>{u.handle}</div>
         </div>
       </div>
-      <span className={styles.deptCell}>{displayDept(u.dept, lang)}</span>
+      <span className={styles.deptCell}>
+        {displayDept(u.dept, lang)}
+        {u.unit && <span className={styles.unitLine}>{u.unit}</span>}
+      </span>
       <span className={styles.deptCell}>{u.position || "—"}</span>
       <span className={styles.cellCenter}><span className={styles.rolePill} style={{ color: roleColor[u.role].c, background: roleColor[u.role].bg }}>{admin.roleLabel[u.role]}</span></span>
       <span className={styles.cellCenter}><span className={styles.statusPill} style={{ color: statusColor[u.status].c, background: statusColor[u.status].bg }}><span className={styles.statusDot} style={{ background: statusColor[u.status].c }} />{admin.statusLabel[u.status]}</span></span>

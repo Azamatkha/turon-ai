@@ -29,6 +29,7 @@ from src.user.schemas import (
     UpdateContactsModel,
     UpdateOwnProfileModel,
     UserAdminListItem,
+    UserPlaceModel,
     UserProfileViewModel,
     UserSummaryViewModel,
     VerificationEmploymentModel,
@@ -64,6 +65,10 @@ from src.user.usecases.update_own_profile import (
 from src.user.usecases.update_password import (
     UpdateUserPasswordUseCase,
     get_update_user_password_use_case,
+)
+from src.user.usecases.user_places import (
+    UserPlacesUseCase,
+    get_user_places_use_case,
 )
 from src.user.usecases.verification import (
     SaveEmploymentUseCase,
@@ -259,6 +264,20 @@ async def directory_search(
     `department` yoki kamida 2 belgili `q` shart (aks holda 400).
     """
     return await use_case.search(session, department=department, q=q)
+
+
+# Bu ham `GET /{user_id}` dan OLDIN turishi shart
+@router.get("/structure", response_model=list[UserPlaceModel])
+async def user_places(
+    current_user: Annotated[User, Depends(require_permission(Permission.VIEW_USERS))],
+    use_case: Annotated[UserPlacesUseCase, Depends(get_user_places_use_case)],
+    session: AsyncSession = Depends(get_session),
+) -> list[UserPlaceModel]:
+    """
+    Foydalanuvchilarning tarkibiy tuzilmadagi departamenti va lavozimi (ism-familiya
+    bo'yicha). Tuzilmada aniq topilmaganlar qaytmaydi. Faqat VIEW_USERS huquqi bilan.
+    """
+    return await use_case.execute(session)
 
 
 @router.get("/{user_id}", response_model=UserSummaryViewModel)

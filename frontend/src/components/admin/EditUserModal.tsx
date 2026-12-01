@@ -165,7 +165,8 @@ export default function EditUserModal({ user, onClose, onSubmit, t: admin }: Pro
             </div>
             <div>
               <label className={styles.fieldLabel}>{admin.dept}</label>
-              <input value={dept} onChange={(e) => setDept(e.target.value)} className={styles.input} placeholder={admin.deptPh} />
+              <input value={dept} onChange={(e) => setDept(e.target.value)} disabled={user.fromStructure} className={styles.input} placeholder={admin.deptPh} />
+              {user.fromStructure && <div style={{ marginTop: 6, fontSize: 13, color: "var(--adm-text-muted)" }}>{admin.fromStructureHint}</div>}
             </div>
           </div>
 
@@ -200,7 +201,8 @@ export default function EditUserModal({ user, onClose, onSubmit, t: admin }: Pro
             </div>
             <div>
               <label className={styles.fieldLabel}>{admin.positionLabel}</label>
-              <input value={position} onChange={(e) => setPosition(e.target.value)} className={styles.input} />
+              <input value={position} onChange={(e) => setPosition(e.target.value)} disabled={user.fromStructure} className={styles.input} />
+              {user.fromStructure && <div style={{ marginTop: 6, fontSize: 13, color: "var(--adm-text-muted)" }}>{admin.fromStructureHint}</div>}
             </div>
           </div>
           <div className={styles.gridTwo}>

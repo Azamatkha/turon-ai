@@ -168,6 +168,72 @@ def _in_place(rec: Record, edo: Record) -> bool:
     )
 
 
+def _match(
+    rec: Record, index: dict[str, list[Record]], by_token: dict[str, list[Record]]
+) -> list[Record]:
+    """Xodimning tuzilmadagi o'rinlari (bitta odam); aniq bo'lmasa — bo'sh."""
+    found = [e for e in _edo_records(rec, index) if _confirmed(rec, e)]
+    found = found or _spelling_records(rec, by_token)
+    return found if len({e["edo_id"] for e in found}) == 1 else []
+
+
+@dataclass(slots=True)
+class Place:
+    """Xodimning tuzilmadagi o'rni."""
+
+    # Departament yoki filial
+    department: str
+    # Aniq bo'limi; departamentning o'zida ishlasa — bo'sh
+    unit: str
+    position: str
+
+
+def _place(found: list[Record], structure: OrgStructure) -> Place | None:
+    places = [p for p in found if p["edo_unit"] in structure.units]
+    if not places:
+        return None
+    # Bir necha bo'limda bo'lsa — eng quyisi (aniqrog'i)
+    p = max(places, key=lambda p: structure.units[p["edo_unit"]].level)
+    chain: list[OrgUnit] = []
+    unit = structure.units.get(p["edo_unit"])
+    while unit is not None and unit not in chain:
+        chain.insert(0, unit)
+        unit = structure.units.get(unit.parent_id or "")
+    # Filial xodimi — filial nomi, bosh bankda — ildizdan keyingi departament
+    branch = next((u for u in chain if _BRANCH_DEPT_RE.search(u.name)), None)
+    top = branch or (chain[1] if len(chain) > 1 else chain[0])
+    return Place(
+        department=top.name,
+        unit=chain[-1].name if chain[-1] is not top else "",
+        position=str(p["position"] or ""),
+    )
+
+
+def find_places(recs: list[Record], structure: OrgStructure) -> list[Place | None]:
+    """Har yozuv uchun tuzilmadagi o'rni (yozuvlar tartibida); noaniq — None."""
+    index, by_token = _edo_index(structure), _spelling_index(structure)
+    matched = [_match(r, index, by_token) for r in recs]
+    claimed: dict[str, int] = {}
+    for found in matched:
+        if found:
+            edo_id = str(found[0]["edo_id"])
+            claimed[edo_id] = claimed.get(edo_id, 0) + 1
+    out: list[Place | None] = []
+    for rec, found in zip(recs, matched, strict=True):
+        # Bir odamga ikki akkaunt da'vogar — otasining ismi yoki bo'limi bilan
+        # tasdiqlanganigina (adash begona bo'limni olmasin)
+        ok = bool(found) and (
+            claimed[str(found[0]["edo_id"])] == 1
+            or bool(
+                _patronym(to_latin(str(rec.get("fish", ""))))
+                and _patronym(str(found[0]["fish"]))
+            )
+            or any(_in_place(rec, e) for e in found)
+        )
+        out.append(_place(found, structure) if ok else None)
+    return out
+
+
 def _claims(
     people: list[Record], structure: OrgStructure
 ) -> tuple[dict[str, Record], list[Record]]:
@@ -177,9 +243,8 @@ def _claims(
     places: dict[str, list[Record]] = {}
     rest: list[Record] = []
     for rec in people:
-        found = [e for e in _edo_records(rec, index) if _confirmed(rec, e)]
-        found = found or _spelling_records(rec, by_token)
-        if len({e["edo_id"] for e in found}) != 1:
+        found = _match(rec, index, by_token)
+        if not found:
             rest.append(rec)
             continue
         edo_id = str(found[0]["edo_id"])

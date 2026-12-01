@@ -48,6 +48,7 @@ export const admin: AdminStrings = {
   usernamePh: "d.saidova",
   dept: "Департамент / Филиал",
   deptPh: "Департамент ёки филиал номи",
+  fromStructureHint: "Таркибий тузилмадан олинади",
   role: "Рол",
   taken: "Банд",
   create: "Яратиш",

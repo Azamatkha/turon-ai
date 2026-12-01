@@ -137,6 +137,13 @@
   align-self: center;
 }
 
+.unitLine {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--adm-text-muted);
+}
+
 .cellCenter {
   align-self: center;
 }

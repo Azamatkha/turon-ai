@@ -6,7 +6,7 @@ import pytest
 
 from src.core.errors.exceptions import InstanceProcessingException
 from src.knowledge.colleagues import OrgStructure, OrgUnit
-from src.knowledge.staff_directory import StaffDirectory, link_staff
+from src.knowledge.staff_directory import Place, StaffDirectory, find_places, link_staff
 from src.user.usecases import staff_directory as uc_mod
 from src.user.usecases.staff_directory import StaffDirectoryUseCase
 
@@ -159,3 +159,44 @@ async def test_use_case(monkeypatch: pytest.MonkeyPatch) -> None:
     assert e.ip_number == "2300" and "90" not in e.model_dump_json()
     with pytest.raises(InstanceProcessingException):
         await uc.staff(None, "a")
+
+
+def _places(people: list[dict[str, Any]], *edo: dict[str, Any]) -> list[Place | None]:
+    return find_places(people, OrgStructure(units=UNITS, people=list(edo)))
+
+
+def test_place_department_unit_and_position() -> None:
+    edo = [
+        _edo("5", "Aliyev Anvar Olimovich", "3"),
+        _edo("6", "Qodirov Sardor", "4"),
+        _edo("7", "Rahimov Botir", "8"),
+        _edo("8", "Mirzayev Chori", "1"),
+    ]
+    people = [
+        _rec("Aliyev Anvar", "Boshqa"), _rec("Qodirov Sardor"), _rec("Raximov Botir"),
+        _rec("Mirzayev Chori"), _rec("Begona Odam"), _rec(""),
+    ]
+    assert _places(people, *edo) == [
+        Place(IT, "Dasturlash boshqarmasi", "Menejer"),
+        Place("Risk departamenti", "", "Menejer"),
+        Place("Buxoro BXM", "", "Menejer"),
+        Place("Bosh bank", "", "Menejer"),
+        None,
+        None,
+    ]
+
+
+def test_place_in_branch_unit_is_branch() -> None:
+    units = {**UNITS, "10": OrgUnit("10", "8", "Kassa", 1, "Buxoro BXM / Kassa")}
+    edo = {**_edo("5", "Tosheva Lola", "8"), "edo_unit": "10", "edo_path": "Buxoro BXM / Kassa"}
+    [p] = find_places([_rec("Tosheva Lola")], OrgStructure(units=units, people=[edo]))
+    assert p == Place("Buxoro BXM", "Kassa", "Menejer")
+
+
+def test_place_ambiguous_accounts() -> None:
+    edo = _edo("5", "Aliyev Anvar Olimovich", "3")
+    # Ikki akkaunt: bo'limi mosi oladi, noma'lumi — yo'q
+    a, b = _places([_rec("Aliyev Anvar", IT), _rec("Aliyev Anvar")], edo)
+    assert a is not None and b is None
+    # Otasining ismi boshqa odam
+    assert _places([_rec("Aliyev Anvar Karimovich", IT)], edo) == [None]

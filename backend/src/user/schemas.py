@@ -171,6 +171,16 @@ class DirectoryEntryModel(Base):
     ip_number: str | None = None
 
 
+class UserPlaceModel(Base):
+    """Foydalanuvchining EDO tarkibiy tuzilmasidagi o'rni (admin jadvali uchun)."""
+
+    user_id: UUID
+    department: str
+    # Aniq bo'limi; departamentning o'zida ishlasa — null
+    unit: str | None = None
+    position: str | None = None
+
+
 class DirectoryUnitModel(Base):
     """Tarkibiy tuzilmadagi bo'lim (tekis ro'yxat, daraxt — parent_id bo'yicha)."""
 

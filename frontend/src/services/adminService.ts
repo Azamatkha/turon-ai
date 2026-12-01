@@ -51,10 +51,23 @@ export interface AdminUserUpdate {
 
 const readError = readApiError;
 
-export async function listUsers(search = "", department = ""): Promise<ApiUser[]> {
+/** Foydalanuvchining tarkibiy tuzilmadagi o'rni (ism-familiya bo'yicha). */
+export interface UserPlace {
+  user_id: string;
+  department: string;
+  unit: string | null;
+  position: string | null;
+}
+
+export async function getUserPlaces(): Promise<UserPlace[]> {
+  const res = await apiFetch("/v1/users/structure");
+  if (!res.ok) throw new Error(await readError(res, "Tarkibiy tuzilmani olishda xatolik"));
+  return res.json();
+}
+
+export async function listUsers(search = ""): Promise<ApiUser[]> {
   const params = new URLSearchParams();
   if (search.trim()) params.set("search", search.trim());
-  if (department) params.set("department", department);
   const qs = params.toString();
   const res = await apiFetch(`/v1/users${qs ? `?${qs}` : ""}`);
   if (!res.ok) throw new Error(await readError(res, "Foydalanuvchilarni olishda xatolik"));

@@ -225,3 +225,9 @@
 .submitBtn {
   --tu-shine-color: rgba(255, 255, 255, 0.6);
 }
+
+/* Tarkibiy tuzilmadan olinadigan maydon — tahrirlanmaydi */
+.input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}

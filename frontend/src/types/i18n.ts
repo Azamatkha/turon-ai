@@ -424,6 +424,7 @@ export interface AdminStrings {
   usernamePh: string;
   dept: string;
   deptPh: string;
+  fromStructureHint: string;
   role: string;
   taken: string;
   create: string;
