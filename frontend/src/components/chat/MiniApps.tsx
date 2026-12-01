@@ -41,9 +41,11 @@ function miniApps(s: ChatStaticStrings): MiniApp[] {
 }
 
 interface MiniAppsProps {
-  /** Bo'sh sahifada: "dock" — o'ng chetda suzuvchi panel, "cards" — panelga joy
-   *  yo'q tor ekranda markazda. "strip" — suhbatda yozish joyi ustida. */
+  /** "dock" — o'ng chetda suzuvchi panel. Tor ekranda unga joy yo'q: bo'sh
+   *  sahifada "cards" (markazda), suhbatda "strip" (yozish joyi ustida). */
   variant: "dock" | "cards" | "strip";
+  /** Panel izohlari bilan keng ko'rinishda (joy yetganda) */
+  wide?: boolean;
   tk: ThemeTokens;
   isDark: boolean;
   lang: Lang;
@@ -51,7 +53,7 @@ interface MiniAppsProps {
 }
 
 /** Qo'shimcha yordamchilar: kartalar (yoki ixcham qator) va ularning oynalari. */
-export default function MiniApps({ variant, tk, isDark, lang, s }: MiniAppsProps) {
+export default function MiniApps({ variant, wide = false, tk, isDark, lang, s }: MiniAppsProps) {
   const [openId, setOpenId] = useState<MiniAppId | null>(null);
   const close = () => setOpenId(null);
   const modal = { tk, isDark, s, onClose: close };
@@ -65,7 +67,7 @@ export default function MiniApps({ variant, tk, isDark, lang, s }: MiniAppsProps
   return (
     <>
       <nav
-        className={styles[variant]}
+        className={wide ? `${styles[variant]} ${styles.wide}` : styles[variant]}
         style={variant === "dock" ? { background: tk.card, borderColor: tk.cardBorder } : undefined}
         aria-label={s.miniApps}
       >

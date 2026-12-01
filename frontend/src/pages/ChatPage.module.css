@@ -33,6 +33,27 @@
   z-index: 1;
 }
 
+/* Header ostidagi qism: xabarlar + yozish joyi. Yordamchilar paneli shunga nisbatan turadi. */
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Suhbatda panel xabarlarni bosib qolmasin: ixcham panel uchun joy */
+.bodyDock {
+  padding-right: 148px;
+}
+
+@media (min-width: 1850px) {
+  /* Bu kenglikda xabarlar (960px) yonida keng panelga joy bor */
+  .bodyDock {
+    padding-right: 0;
+  }
+}
+
 /* Barcha fon qatlamlari shu o'ramda yotadi.
    `z-index: -1` — MUHIM: oqimdagi (static) elementlar `position: absolute`
    qatlamlardan pastda chiziladi, shuning uchun fon qoraygach xabar maydoni

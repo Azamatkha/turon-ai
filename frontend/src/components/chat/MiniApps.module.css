@@ -6,12 +6,13 @@
 .dock {
   position: absolute;
   top: 0;
-  bottom: 0;
+  /* Yozish joyidan yuqorida, xabarlar maydoni o'rtasida */
+  bottom: 104px;
   right: 24px;
   z-index: 1;
   width: 124px;
   height: fit-content;
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - 116px);
   margin: auto 0;
   padding: 8px;
   display: flex;
@@ -82,30 +83,28 @@
 }
 
 /* Keng ekranda izoh ham sig'adi */
-@media (min-width: 1500px) {
-  .dock {
-    width: 268px;
-    padding: 10px;
-  }
+.wide {
+  width: 268px;
+  padding: 10px;
+}
 
-  .dockTitle {
-    display: block;
-  }
+.wide .dockTitle {
+  display: block;
+}
 
-  .item {
-    flex-direction: row;
-    gap: 12px;
-    padding: 9px 10px;
-    text-align: left;
-  }
+.wide .item {
+  flex-direction: row;
+  gap: 12px;
+  padding: 9px 10px;
+  text-align: left;
+}
 
-  .item .label {
-    font-size: 14.5px;
-  }
+.wide .item .label {
+  font-size: 14.5px;
+}
 
-  .item .hint {
-    display: block;
-  }
+.wide .item .hint {
+  display: block;
 }
 
 .text {

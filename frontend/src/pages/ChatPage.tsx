@@ -39,6 +39,9 @@ export default function ChatPage() {
   const isNarrow = useMediaQuery("(max-width: 900px)");
   // Yordamchilar paneliga o'ngda joy bor (aks holda ular markazda kartalar bo'ladi)
   const hasDock = useMediaQuery("(min-width: 1200px)");
+  // Keng panel: bo'sh sahifada tezroq sig'adi, suhbatda xabarlar (960px) yonida
+  const dockFitsEmpty = useMediaQuery("(min-width: 1500px)");
+  const dockFitsChat = useMediaQuery("(min-width: 1850px)");
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 900px)").matches);
   const [search, setSearch] = useState("");
   // Hujjat tahlilchisi: fayl xatosi va drag&drop holati
@@ -395,13 +398,17 @@ export default function ChatPage() {
           s={S}
         />
 
+        <div className={hasDock && !isEmpty ? `${styles.body} ${styles.bodyDock}` : styles.body}>
+        {hasDock && (
+          <MiniApps variant="dock" wide={isEmpty ? dockFitsEmpty : dockFitsChat} tk={tk} isDark={isDark} lang={lang} s={S} />
+        )}
         <MessageArea
           scrollRef={scrollRef}
           isEmpty={isEmpty}
           hasMessages={hasMessages}
           greeting={T.greeting(userName)}
           tools={!hasDock && <MiniApps variant="cards" tk={tk} isDark={isDark} lang={lang} s={S} />}
-          dock={hasDock && <MiniApps variant="dock" tk={tk} isDark={isDark} lang={lang} s={S} />}
+          hasDock={hasDock}
           suggestions={T.sugg}
           onSuggestionClick={(label) => send(label)}
           rawMsgs={rawMsgs}
@@ -417,7 +424,7 @@ export default function ChatPage() {
           newAlphabet={lang === "uz_new"}
         />
 
-        {!isEmpty && <MiniApps variant="strip" tk={tk} isDark={isDark} lang={lang} s={S} />}
+        {!isEmpty && !hasDock && <MiniApps variant="strip" tk={tk} isDark={isDark} lang={lang} s={S} />}
         <Composer
           draft={draft}
           setDraft={setDraft}
@@ -435,6 +442,7 @@ export default function ChatPage() {
           onFile={acceptFile}
           fileError={fileError}
         />
+        </div>
       </main>
     </div>
   );
