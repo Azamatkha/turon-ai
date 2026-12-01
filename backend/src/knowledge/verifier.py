@@ -89,6 +89,17 @@ Do NOT nitpick style, length, formatting or language. Do NOT mark "wrong" becaus
 Output JSON only."""
 
 
+# Faqat FONDAGI tahlil uchun (chat/answer_review.py): xodim ma'lumotnomasi
+# javoblari asosiy oqimda tekshirilmaydi. Umumiy qoidalar ularga yumshoq edi —
+# 23 kishilik ro'yxat ham, "bo'lim xodimlari topilmadi" ham "ok" bo'lib chiqardi.
+REVIEW_ADDENDUM = """
+
+STAFF DIRECTORY ANSWERS — stricter rules, they override the "ok" list above:
+- TOO BROAD: the question asks for ONE particular person (a name, possibly misspelled or with a glued honorific/ending such as "Muzaffarakani") or one role ("direktori"), but the answer lists a whole department or many other people. Verdict "wrong" EVEN IF the right person is somewhere in that list. Name the entry that should have been the only answer. (A short list of namesakes or of colleagues offered because the person has no number is fine.)
+- UNIT NOT FOUND: the question asks for the numbers or employees of a named department/unit and the answer says no employee was found. Departments always have employees, so verdict "wrong": the search failed to understand the request.
+- In "analysis" never claim that the answer pointed out the right person if it only printed a list containing them."""
+
+
 @dataclass
 class Verdict:
     ok: bool
@@ -159,8 +170,10 @@ async def verify_answer(
     history: list[ChatTurn] | None = None,
     interpreted: str | None = None,
     context: str | None = None,
+    review: bool = False,
 ) -> Verdict | None:
-    """Javobni baholaydi. None — tekshiruv bajarilmadi (xato/timeout)."""
+    """Javobni baholaydi. None — tekshiruv bajarilmadi (xato/timeout).
+    `review` — fondagi (javob chiqib bo'lgandan keyingi) tahlil."""
     prompt = build_verify_prompt(question, answer, history, interpreted, context)
     try:
         result = await ai_client.generate_json(
@@ -168,7 +181,7 @@ async def verify_answer(
             schema=VERIFY_SCHEMA,
             temperature=0.0,
             max_tokens=VERIFY_MAX_TOKENS,
-            system_prompt=VERIFY_SYSTEM,
+            system_prompt=VERIFY_SYSTEM + REVIEW_ADDENDUM if review else VERIFY_SYSTEM,
             timeout=VERIFY_TIMEOUT_SECONDS,
         )
     except Exception as exc:  # noqa: BLE001 — tekshiruv javobni to'xtatmasin

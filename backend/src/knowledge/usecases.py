@@ -39,6 +39,7 @@ from src.knowledge.answer_helpers import (
     _GENERIC_TITLE_WORDS,
     _RATE_CHANNEL_HINTS,
     _RESPONSIBLE_STEMS,
+    _UNIT_LIST_NOTE_RE,
     _all_employees,
     _asks_about_organization,
     _asks_all,
@@ -63,6 +64,7 @@ from src.knowledge.answer_helpers import (
     _has_contact,
     _has_employee_intent,
     _has_non_employee_signal,
+    _has_unexplained_words,
     _hide_phones,
     _ip_lookup_numbers,
     _is_generic_employee_request,
@@ -74,6 +76,7 @@ from src.knowledge.answer_helpers import (
     _kb_employees,
     _keyword_hit,
     _last_turn_was_clarify,
+    _listed_employees,
     _localize,
     _match_by_number,
     _match_employees_ex,
@@ -118,13 +121,19 @@ from src.knowledge.categories import (
     payload_categories,
     question_audience,
 )
-from src.knowledge.colleagues import edo_only_people, suggest_colleagues
+from src.knowledge.colleagues import (
+    MAX_COLLEAGUES,
+    edo_only_people,
+    silent_in_unit,
+    suggest_colleagues,
+)
 from src.knowledge.context import context_blocks, source_refs
 from src.knowledge.directory import (
     directory_users,
     org_structure,
     users_with_keywords,
 )
+from src.knowledge.employee_picker import pick_employees
 from src.knowledge.ingest_usecases import (
     DeleteKnowledgeUseCase,
     GetKnowledgeDetailUseCase,
@@ -919,6 +928,13 @@ class AnswerQuestionUseCase:
         if silent:
             return "answer", await self._with_colleagues(silent[:60])
         matched, self._emp_note = _match_employees_ex(reachable, q_lower)
+        if matched and "ismli xodim topilmadi" in (self._emp_note or ""):
+            # "IT dagi Azamat": IT da raqami bor Azamat yo'q, lekin RAQAMSIZI bor —
+            # boshqa bo'limdagi Azamatlar emas, o'sha odam so'ralgan
+            silent = await self._silent_here(q_lower, people)
+            if silent:
+                self._emp_note = None
+                return "answer", await self._with_colleagues(silent[:60])
         if not matched:
             matched, self._emp_note = _match_employees_ex(people, q_lower)
         if matched and (joined := _join_file_unit(reachable, users, q_lower, matched)):
@@ -951,6 +967,78 @@ class AnswerQuestionUseCase:
             return "none", []
         return None
 
+    async def _employee_answer(
+        self, question: str, decision: Route | None
+    ) -> tuple[str, list[dict[str, Any]]] | None:
+        """_employee_route + savolni TUSHUNISH.
+
+        1) Kod so'zlardan topolmasa, router (model) ajratgan ism/bo'lim bilan
+           qayta qidiriladi;
+        2) ro'yxat chiqsa-yu, savolda kod tushunmagan so'z bo'lsa — model
+           ro'yxatdan aynan so'ralganlarini tanlaydi (faqat tartib raqami bilan,
+           qara: employee_picker.py)."""
+        q = to_latin(question)
+        route = await self._employee_route(q)
+        if (
+            decision is not None
+            and decision.intent is Intent.EMPLOYEE
+            and (route is None or route[0] in ("none", "ask"))
+        ):
+            person = to_latin(decision.person_name)
+            unit = to_latin(decision.department)
+            queries = [f"{q} ichki raqam"] if route is None else []
+            if person and unit:
+                queries.append(f"{unit} {person} ichki raqam")
+            if person or unit:
+                queries.append(f"{person or unit} ichki raqam")
+            for alt in dict.fromkeys(queries):
+                again = await self._employee_route(alt)
+                if again is not None and again[0] == "answer":
+                    route = again
+                    break
+        if route is None or route[0] != "answer":
+            return route
+        return "answer", await self._pick_asked(question, route[1])
+
+    async def _pick_asked(
+        self, question: str, emps: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Bo'lim ro'yxatidan so'ralgan odam(lar). Savol butun bo'lim haqida
+        bo'lsa yoki aniqlanmasa — ro'yxat o'zgarmaydi."""
+        note = self._emp_note
+        is_unit_list = (
+            note is None
+            or _UNIT_LIST_NOTE_RE.search(note) is not None
+            or "Nomi o'xshash bo'lim ham bor" in note
+        )
+        q_lower = to_latin(question).lower()
+        if (
+            len(emps) < 2
+            or not is_unit_list
+            or re.search(r"\d{2,}", q_lower)
+            or not _has_unexplained_words(emps, q_lower)
+        ):
+            return emps
+        picked = await pick_employees(self.ai_client, question, emps)
+        if picked is None or picked[0] == "unit":
+            return emps
+        if picked[0] == "absent":
+            silent = await self._silent_here(q_lower, self._emp_people)
+            if silent:
+                self._emp_note = None
+                return await self._with_colleagues(silent[:60])
+            self._emp_note = (
+                "So'ralgan odam topilmadi. Shu bo'limda ishlaydiganlarning raqami "
+                "bor — kerakli odamni ulardan so'rashingiz mumkin:"
+            )
+            return emps[:MAX_COLLEAGUES]
+        chosen = picked[1]
+        if len(chosen) < len(emps):
+            self._emp_note = (
+                f"So'rovingizga mos {len(chosen)} ta xodim:" if len(chosen) > 1 else None
+            )
+        return chosen
+
     async def _edo_only(self, people: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return edo_only_people(people, await org_structure())
 
@@ -978,6 +1066,13 @@ class AnswerQuestionUseCase:
             if hits[0] >= 2:
                 return found
         return []
+
+    async def _silent_here(
+        self, q_lower: str, people: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Savolda aytilgan bo'limdagi, ismi mos, lekin raqami yo'q xodim(lar)."""
+        silent = [p for p in people if not _has_contact(p)]
+        return silent_in_unit([*silent, *await self._edo_only(people)], q_lower)
 
     async def _with_colleagues(
         self, emps: list[dict[str, Any]]
@@ -1010,9 +1105,12 @@ class AnswerQuestionUseCase:
         emps = await self._directory_hits(prev_q)
         if not emps:
             route = await self._employee_route(prev_q)
-            if route is None or route[0] != "answer":
-                return None
-            emps = route[1]
+            emps = route[1] if route is not None and route[0] == "answer" else []
+        last = history[-1].content if history else ""
+        listed = _listed_employees(last, emps, self._emp_people)
+        emps = emps or listed
+        if not emps:
+            return None
         if _asks_all(question):
             emps, self._emp_note = _all_employees(
                 self._emp_people, prev_q.lower(), emps
@@ -1020,7 +1118,7 @@ class AnswerQuestionUseCase:
             return emps[:200]
         # Oldingi ro'yxatning sarlavhasi toraytirilgan javobga tegishli emas
         self._emp_note = None
-        picked = _refine_employee_list(emps, question)
+        picked = _refine_employee_list(listed or emps, question)
         return await self._with_colleagues(picked) if picked else picked
 
     REWRITE_MAX_TOKENS = 120
@@ -2438,7 +2536,7 @@ class AnswerQuestionUseCase:
         route = (
             None
             if force or resolved or _blind_employee_guess(decision, question)
-            else await self._employee_route(to_latin(question))
+            else await self._employee_answer(question, decision)
         )
         route = _drop_unwanted_employee_route(route, decision, question)
         if route is not None:
@@ -2997,7 +3095,7 @@ class AnswerQuestionUseCase:
         route = (
             None
             if resolved or _blind_employee_guess(decision, question)
-            else await self._employee_route(to_latin(question))
+            else await self._employee_answer(question, decision)
         )
         route = _drop_unwanted_employee_route(route, decision, question)
         if route is not None:

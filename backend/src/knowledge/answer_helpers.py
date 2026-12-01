@@ -579,12 +579,20 @@ def _match_by_number(
     return []
 
 
+def _strip_honorific(token: str) -> str:
+    """Ismga qo'shib yozilgan murojaat: "muzaffaraka" -> "muzaffar"."""
+    for suf in ("akam", "opam", "aka", "opa"):
+        if token.endswith(suf) and len(token) - len(suf) >= 4:
+            return token[: -len(suf)]
+    return token
+
+
 def _name_query_tokens(q_lower: str) -> list[str]:
     """Savoldan ism deb hisoblanishi mumkin bo'lgan so'zlar (qo'shimchasiz)."""
     return [
         s
         for s in (
-            _strip_uz_suffix(t)
+            _strip_honorific(_strip_uz_suffix(t))
             for t in _words(_drop_apos(q_lower))
             if len(t) >= 4 and t not in _QUERY_STOP and not _is_ip_word(t)
         )
@@ -1827,6 +1835,27 @@ _EMPLOYEE_PHRASES = (
     "внутренний номер",
     "внутреннего номер",
 )
+# "Monitoring departamenti raqamlari" — savolda "ip"/"xodim" so'zi yo'q, lekin
+# bo'lim + raqam bu kontakt so'rovi. Ilgari u bilim bazasi qidiruviga ketib
+# "topilmadi" chiqardi, "ip raqamlari" desa esa topilardi (2026-12-01).
+_UNIT_WORD_RE = re.compile(r"\b(departam|departm|boshqarma|bolim|otdel|upravlen)")
+_CONTACT_WORD_RE = re.compile(r"\b(raqam|telefon|nomer|kontakt)")
+# Bo'lim tilga olingan, lekin raqam boshqa narsaniki
+_OTHER_NUMBER_RE = re.compile(
+    r"\b(hujjat|buyruq|shartnoma|qaror|bayonnoma|karta|litsenziya|stir|inn|mfo)"
+    r"|\bhisob\s*raqam"
+)
+
+
+def _asks_unit_contacts(q_lower: str) -> bool:
+    q = _drop_apos(to_latin(q_lower))
+    return bool(
+        _UNIT_WORD_RE.search(q)
+        and _CONTACT_WORD_RE.search(q)
+        and not _OTHER_NUMBER_RE.search(q)
+    )
+
+
 # Xodim haqidagi savol doim QISQA ("1036 kimniki", "IT bo'limi xodimlari").
 # Bundan uzun matn — odatda tarjima/tahrir uchun tashlangan hujjat; unda
 # "IP", "сотрудник" kabi so'z uchragani xodim so'rovi degani emas. Bunday
@@ -1849,6 +1878,8 @@ def _has_employee_intent(q_lower: str) -> bool:
         return True
     # Ruscha belgilar ham bor: ruscha savol lotinga o'girilmaydi (execute_stream)
     if _mentions_employee_word(words) or any(p in q_lower for p in _EMPLOYEE_PHRASES):
+        return True
+    if _asks_unit_contacts(q_lower):
         return True
     # "2206 kimniki", "2213 kimga tegishli" — savolda "ip" so'zi yo'q, lekin
     # 3-5 xonali raqam + "kim/tegishli/egasi" bu aniq ichki raqam so'rovi.
@@ -2830,6 +2861,59 @@ def _employee_list_question(history: list[ChatTurn] | None) -> str | None:
     if _asks_all(prev.content) and len(history) >= 4:
         return _employee_list_question(history[:-2])
     return prev.content
+
+
+def _has_unexplained_words(emps: list[dict[str, Any]], q_lower: str) -> bool:
+    """Savolda ro'yxatning bo'lim nomi ham, HAMMANING ismi ham tushuntirmaydigan
+    so'z bormi ("direktori", notanish ism) — demak, balki butun ro'yxat emas,
+    ayrim odam so'ralgan."""
+    words = _words(_drop_apos(q_lower))
+    # Lavozim so'zi bo'lim nomida ham uchraydi — alohida tekshiriladi
+    if any(_is_role_word(w) or w.startswith("orinbosar") for w in words):
+        return True
+    unit = [t for e in emps for t in _org_tokens(e, ("department", "division"))]
+    names = [_org_tokens(e, ("fish",)) for e in emps]
+    return any(
+        not _token_fits(t, unit) and not all(_token_fits(t, n) for n in names)
+        for t in _topic_words(q_lower, set())
+    )
+
+
+_LISTED_NAME_RE = re.compile(r"^\s*\d+\.\s+([^,\n]+)", re.MULTILINE)
+
+
+def _listed_employees(
+    answer: str, emps: list[dict[str, Any]], people: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Oldingi javobda HAQIQATAN ko'rsatilgan xodimlar, o'sha tartibda.
+
+    Savol qayta qidirilganda ro'yxat kengroq chiqishi mumkin (javob model tanlovi
+    bilan toraytirilgan) — "2" deganda boshqa odam tanlanib qolmasin. Bittasi
+    ham tanilmasa — bo'sh (chaqiruvchi qayta tuzilgan ro'yxatni oladi)."""
+
+    def key(name: str) -> str:
+        return " ".join(_name_norm(w) for w in _words(_drop_apos(to_latin(name))))
+
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    for e in [*emps, *people]:
+        rows = by_name.setdefault(key(str(e.get("fish", ""))), [])
+        if not any(r is e for r in rows):
+            rows.append(e)
+    out: list[dict[str, Any]] = []
+    used: set[int] = set()
+    for m in _LISTED_NAME_RE.finditer(answer):
+        rows = [r for r in by_name.get(key(m.group(1)), []) if id(r) not in used]
+        if not rows:
+            return []
+        # Adashlar: qatordagi raqamga mosi
+        end = answer.find("\n", m.end())
+        line = answer[m.start() : end if end >= 0 else len(answer)]
+        row = next(
+            (r for r in rows if _has_value(r.get("ip")) and str(r["ip"]) in line), rows[0]
+        )
+        used.add(id(row))
+        out.append(row)
+    return out
 
 
 def _is_role_word(word: str) -> bool:

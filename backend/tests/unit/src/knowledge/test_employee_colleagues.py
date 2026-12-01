@@ -206,3 +206,30 @@ async def test_picking_from_colleague_list(monkeypatch: pytest.MonkeyPatch) -> N
     picked = await uc._employee_followup("1", history)
     assert picked is not None and picked[0]["fish"] == "BERDIQULOV JASUR"
     assert uc._emp_note is None
+
+
+async def test_at_most_three_colleagues_ip_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    names = ["Aliyev Anvar", "Boboyev Bekzod", "Choriyev Dilshod", "Ergashev Elyor"]
+    people = [*STRUCTURE.people, *(_edo(f"x{i}", n, "3") for i, n in enumerate(names))]
+    users = [
+        _rec(names[0], IT, "", "90 000 00 00"),
+        *(_rec(n, IT, str(2300 + i)) for i, n in enumerate(names[1:])),
+    ]
+    uc = _use_case(monkeypatch, users, OrgStructure(units=UNITS, people=people))
+    fish, text = await _ask(uc, "xamdamov azamat raqami")
+    assert fish == names[1:]  # uchtasi, hammasi IP bilan
+    assert "ta)" not in text and "90 000" not in text
+
+
+@pytest.mark.parametrize("q", ["IT dagi Azamat ip raqami", "IT departamenti Azamatning raqami"])
+@pytest.mark.parametrize("registered", [True, False])
+async def test_unit_and_first_name_of_silent_person(
+    monkeypatch: pytest.MonkeyPatch, q: str, registered: bool
+) -> None:
+    """Boshqa bo'limdagi raqami bor Azamat emas — IT dagi raqamsiz Azamat."""
+    users = [JASUR, NAVRUZ, SARDOR, OTHER_AZAMAT]
+    if registered:
+        users.append(_rec("Xamdamov Azamat", IT))
+    uc = _use_case(monkeypatch, users)
+    fish, text = await _ask(uc, q)
+    assert fish == ["BERDIQULOV JASUR"] and text.startswith("Xamdamov Azamat")

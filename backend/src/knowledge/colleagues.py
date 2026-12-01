@@ -14,22 +14,27 @@ from typing import Any
 from src.core.utils.uzbek_script import to_latin
 from src.knowledge.answer_helpers import (
     _BRANCH_DEPT_RE,
+    _best_name_matches,
     _branch_words,
     _dept_key,
     _display_name,
+    _drop_apos,
     _has_contact,
     _is_ogli_marker,
     _name_norm,
+    _name_query_tokens,
     _own_name_tokens,
     _person_key,
+    _place_score,
     _same_place,
     _sort_by_ip,
+    _words,
 )
 
 Record = dict[str, Any]
 
-# Ro'yxat bundan uzun bo'lsa qisqartiriladi (jami soni sarlavhada aytiladi)
-MAX_COLLEAGUES = 20
+# Ko'pi bilan shuncha bo'limdosh taklif qilinadi (avval IP raqami borlar)
+MAX_COLLEAGUES = 3
 
 
 @dataclass(slots=True)
@@ -213,11 +218,28 @@ def suggest_colleagues(
             f"{no_number} Bo'limidagi boshqa xodimlarning raqami ham topilmadi:"
         )
     unit, emps = found
-    shown = emps[:MAX_COLLEAGUES]
-    count = f"{len(emps)} ta"
-    if len(shown) < len(emps):
-        count = f"jami {len(emps)} ta, {len(shown)} tasi ko'rsatildi"
-    return shown, (
-        f"{no_number} U bilan bir bo'limda («{unit}») ishlaydigan, raqami bor "
-        f"xodimlar ({count}) — kerakli odamni ulardan so'rashingiz mumkin:"
+    return emps[:MAX_COLLEAGUES], (
+        f"{no_number} Lekin u bilan bir bo'limda («{unit}») ishlaydiganlarning raqami "
+        "bor — kerakli odamni ulardan so'rashingiz mumkin:"
     )
+
+
+def silent_in_unit(
+    candidates: list[Record], q_lower: str
+) -> list[Record]:
+    """Raqamsizlar orasidan savoldagi BO'LIMda ishlaydigan va ismi mos xodimlar
+    ("IT dagi Azamat"). Tuzilmadagi xodimning bo'limi to'liq yo'li bilan qaraladi:
+    "IT departamenti / SI boshqarmasi" dagi odam ham "IT dagi"."""
+    toks = _name_query_tokens(q_lower)
+    names = [t for t in toks if _best_name_matches(candidates, [t])[1]]
+    qwords = {
+        w
+        for w in _words(_drop_apos(q_lower))
+        if not any(w.startswith(n) for n in names)
+    }
+    inside = [
+        c
+        for c in candidates
+        if _place_score(str(c.get("edo_path") or c.get("department") or ""), qwords, True)
+    ]
+    return _best_name_matches(inside, names)[1] if names else []

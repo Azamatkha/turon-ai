@@ -71,7 +71,7 @@ async def review_answer(
     interpreted: str | None,
 ) -> None:
     v = await verify_answer(
-        ai_client, question, answer, history, interpreted=interpreted
+        ai_client, question, answer, history, interpreted=interpreted, review=True
     )
     if v is None:
         verdict, note = "unchecked", None
