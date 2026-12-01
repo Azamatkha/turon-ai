@@ -30,6 +30,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
       PGDATA: /var/lib/postgresql/18/main
+    # Konteyner IP'si har `down`/`up` da o'zgaradi, shuning uchun DBeaver/pgAdmin
+    # doimiy manzilga ulanadi. Faqat serverning o'ziga (127.0.0.1) ochiq —
+    # tashqaridan SSH tunnel orqali: Host=127.0.0.1, Port=5440. App esa ichki
+    # tarmoqdan `postgres:5432` ga ulanaveradi.
+    ports:
+      - "127.0.0.1:${POSTGRES_PUBLISH_PORT:-5440}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/postgresql.conf:/custom-config/postgresql.conf:ro
