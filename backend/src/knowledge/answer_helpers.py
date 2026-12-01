@@ -198,7 +198,7 @@ def _name_norm(token: str) -> str:
     transliteratsiyasida X va H ko'pincha almashtiriladi ("Xamdamboyev" /
     "Hamdamboyev"), apostrof turlicha yoziladi — shularni bir xillashtiramiz."""
     t = token.lower()
-    t = re.sub(r"['ʻʼ`’]", "", t)
+    t = _drop_apos(t)
     t = t.replace("x", "h")
     return t
 

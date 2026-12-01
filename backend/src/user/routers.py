@@ -24,6 +24,8 @@ from src.user.schemas import (
     AdminCreateUserModel,
     AdminUpdateUserModel,
     DirectoryEntryModel,
+    DirectoryStaffModel,
+    DirectoryUnitModel,
     UpdateContactsModel,
     UpdateOwnProfileModel,
     UserAdminListItem,
@@ -47,6 +49,10 @@ from src.user.usecases.admin_update_user import (
 )
 from src.user.usecases.directory import DirectoryUseCase, get_directory_use_case
 from src.user.usecases.list_users import ListUsersUseCase, get_list_users_use_case
+from src.user.usecases.staff_directory import (
+    StaffDirectoryUseCase,
+    get_staff_directory_use_case,
+)
 from src.user.usecases.update_contacts import (
     UpdateOwnContactsUseCase,
     get_update_own_contacts_use_case,
@@ -196,6 +202,41 @@ async def directory_departments(
     foydalanuvchi shundan bo'limni tanlaydi.
     """
     return await use_case.departments(session)
+
+
+@router.get(
+    "/directory/structure",
+    response_model=list[DirectoryUnitModel],
+    dependencies=[
+        Depends(RateLimiter(times=120, minutes=1, identifier=get_user_id_from_token))
+    ],
+)
+async def directory_structure(
+    current_user: Annotated[User, Depends(get_current_user)],
+    use_case: Annotated[StaffDirectoryUseCase, Depends(get_staff_directory_use_case)],
+) -> list[DirectoryUnitModel]:
+    """Tarkibiy tuzilma: xodimi bor bo'limlar (tekis ro'yxat, EDO tartibida)."""
+    return await use_case.units()
+
+
+@router.get(
+    "/directory/staff",
+    response_model=list[DirectoryStaffModel],
+    dependencies=[
+        Depends(RateLimiter(times=120, minutes=1, identifier=get_user_id_from_token))
+    ],
+)
+async def directory_staff(
+    current_user: Annotated[User, Depends(get_current_user)],
+    use_case: Annotated[StaffDirectoryUseCase, Depends(get_staff_directory_use_case)],
+    unit: str | None = None,
+    q: str | None = None,
+) -> list[DirectoryStaffModel]:
+    """
+    Bo'lim xodimlari (`unit`) yoki ism/lavozim/IP bo'yicha qidiruv (`q`, kamida
+    2 belgi; `unit` bilan birga — shu bo'lim va quyi bo'limlari ichida).
+    """
+    return await use_case.staff(unit=unit, q=q)
 
 
 @router.get(

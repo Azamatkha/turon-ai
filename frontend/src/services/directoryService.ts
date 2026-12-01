@@ -1,7 +1,13 @@
-// Xodimlar ma'lumotnomasi — ichki IP raqam qidiruvi (/v1/users/directory).
-// Mobil ilova ham aynan shu endpointlardan foydalanadi.
+// Ichki IP raqam qidiruvi — tarkibiy tuzilma bo'ylab (/v1/users/directory/*).
+// Mobil ilova eski /v1/users/directory va /directory/departments dan foydalanadi.
 
 import { apiFetch } from "./authService";
+
+export interface DirectoryUnit {
+  id: string;
+  parent_id: string | null;
+  name: string;
+}
 
 export interface DirectoryEntry {
   id: string;
@@ -11,19 +17,19 @@ export interface DirectoryEntry {
   ip_number: string | null;
 }
 
-/** Xodimlari bor bo'limlar (alifbo tartibida) — 1-qadam: bo'lim tanlash. */
-export async function fetchDirectoryDepartments(): Promise<string[]> {
-  const res = await apiFetch("/v1/users/directory/departments");
-  if (!res.ok) throw new Error(`directory departments: ${res.status}`);
-  return (await res.json()) as string[];
+/** Tarkibiy tuzilma: xodimi bor bo'limlar (tekis ro'yxat). */
+export async function fetchDirectoryStructure(): Promise<DirectoryUnit[]> {
+  const res = await apiFetch("/v1/users/directory/structure");
+  if (!res.ok) throw new Error(`directory structure: ${res.status}`);
+  return (await res.json()) as DirectoryUnit[];
 }
 
-/** Bo'lim xodimlari va/yoki ism/IP bo'yicha qidiruv (bo'lim yoki kamida 2 belgi shart). */
-export async function searchDirectory(params: { department?: string; q?: string }): Promise<DirectoryEntry[]> {
+/** Bo'lim xodimlari yoki qidiruv (bo'lim berilsa — quyi bo'limlari ichida). */
+export async function fetchDirectoryStaff(params: { unit?: string; q?: string }): Promise<DirectoryEntry[]> {
   const qs = new URLSearchParams();
-  if (params.department) qs.set("department", params.department);
+  if (params.unit) qs.set("unit", params.unit);
   if (params.q) qs.set("q", params.q);
-  const res = await apiFetch(`/v1/users/directory?${qs.toString()}`);
-  if (!res.ok) throw new Error(`directory search: ${res.status}`);
+  const res = await apiFetch(`/v1/users/directory/staff?${qs.toString()}`);
+  if (!res.ok) throw new Error(`directory staff: ${res.status}`);
   return (await res.json()) as DirectoryEntry[];
 }

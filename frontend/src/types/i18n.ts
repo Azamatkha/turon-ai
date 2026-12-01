@@ -177,7 +177,7 @@ export interface ChatStaticStrings {
   guidesError: string;
   guidesPick: string;
   dirDepartment: string;
-  dirPickDepartment: string;
+  dirUp: string;
   dirSearchPh: string;
   dirHint: string;
   dirEmpty: string;

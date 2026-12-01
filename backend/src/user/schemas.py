@@ -171,6 +171,28 @@ class DirectoryEntryModel(Base):
     ip_number: str | None = None
 
 
+class DirectoryUnitModel(Base):
+    """Tarkibiy tuzilmadagi bo'lim (tekis ro'yxat, daraxt — parent_id bo'yicha)."""
+
+    id: str
+    parent_id: str | None = None
+    name: str
+
+
+class DirectoryStaffModel(Base):
+    """Tuzilmadagi xodim va unga bog'langan ichki raqam.
+
+    DirectoryEntryModel kabi ATAYLAB ixcham: telefon va boshqa shaxsiy
+    ma'lumotlar yo'q. `id` — faqat ro'yxat kaliti (users.id emas).
+    """
+
+    id: str
+    full_name: str
+    position: str | None = None
+    department: str | None = None
+    ip_number: str | None = None
+
+
 class UpdateOwnProfileModel(Base):
     """Foydalanuvchi O'ZI o'zgartira oladigan maydonlar.
 

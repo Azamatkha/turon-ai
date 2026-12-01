@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { MdDialpad } from "react-icons/md";
+import { MdChevronRight, MdDialpad, MdFolder } from "react-icons/md";
 import {
-  fetchDirectoryDepartments,
-  searchDirectory,
+  fetchDirectoryStaff,
+  fetchDirectoryStructure,
   type DirectoryEntry,
+  type DirectoryUnit,
 } from "../../services/directoryService";
 import { ACCENT, PRIMARY_ON_DARK } from "./theme";
 import type { ThemeTokens } from "../../types/chat";
@@ -23,14 +24,15 @@ interface DirectoryModalProps {
 const MIN_SEARCH_LEN = 2;
 
 /**
- * Ichki raqamlar ma'lumotnomasi: bo'lim tanlanadi -> xodimlar ro'yxati ->
- * xodim tanlanganda uning ismi, lavozimi, bo'limi va IP (ichki) raqami.
+ * Ichki raqamlar ma'lumotnomasi: tarkibiy tuzilma bo'ylab bo'limma-bo'lim
+ * kiriladi -> xodimlar -> tanlangan xodimning lavozimi, bo'limi va IP raqami.
+ * Qidiruv ochiq bo'lim (va quyi bo'limlari) ichida, boshida — butun bankda.
  * Telefon va boshqa shaxsiy ma'lumotlar ATAYLAB ko'rsatilmaydi (backend ham
  * qaytarmaydi).
  */
 export default function DirectoryModal({ tk, isDark, s, onClose }: DirectoryModalProps) {
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [department, setDepartment] = useState("");
+  const [units, setUnits] = useState<DirectoryUnit[] | null>(null);
+  const [unitId, setUnitId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<DirectoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,32 +42,53 @@ export default function DirectoryModal({ tk, isDark, s, onClose }: DirectoryModa
   const accent = isDark ? PRIMARY_ON_DARK : ACCENT;
   const cardBg = "var(--tu-glass-bg-soft)";
 
-  // Esc: avval kartochkadan ro'yxatga qaytadi, keyin oyna yopiladi
+  const byId = useMemo(() => new Map((units ?? []).map((u) => [u.id, u])), [units]);
+  const unit = unitId ? byId.get(unitId) : undefined;
+  const parentId = unit?.parent_id && byId.has(unit.parent_id) ? unit.parent_id : null;
+  // Otasi ro'yxatda yo'q bo'lim ildizda ko'rinadi
+  const children = useMemo(
+    () => (units ?? []).filter((u) => (u.parent_id && byId.has(u.parent_id) ? u.parent_id : null) === unitId),
+    [units, byId, unitId],
+  );
+  const openUnit = (id: string | null) => {
+    setUnitId(id);
+    setQuery("");
+    setItems([]);
+  };
+
+  // Esc: kartochka -> bo'lim -> yuqori bo'lim -> oyna yopiladi
   const modalRef = useModalA11y<HTMLDivElement>(() => {
     if (selected) setSelected(null);
+    else if (unit) openUnit(parentId);
     else onClose();
   });
 
   useEffect(() => {
-    fetchDirectoryDepartments()
-      .then(setDepartments)
-      .catch(() => setFailed(true));
+    fetchDirectoryStructure()
+      .then(setUnits)
+      .catch(() => {
+        // Tuzilma kelmasa ham ism bo'yicha qidiruv ishlasin
+        setUnits([]);
+        setFailed(true);
+      });
   }, []);
 
   const q = query.trim();
-  const canSearch = Boolean(department) || q.length >= MIN_SEARCH_LEN;
+  const searching = q.length >= MIN_SEARCH_LEN;
+  const canSearch = Boolean(unitId) || searching;
 
   // Bo'lim yoki qidiruv o'zgarsa — ro'yxat qayta yuklanadi (yozish paytida
   // har harfda so'rov ketmasin — 300ms kutiladi)
   useEffect(() => {
     if (!canSearch) {
       setItems([]);
+      setLoading(false);
       return;
     }
     let alive = true;
+    setLoading(true);
     const id = setTimeout(() => {
-      setLoading(true);
-      searchDirectory({ department: department || undefined, q: q.length >= MIN_SEARCH_LEN ? q : undefined })
+      fetchDirectoryStaff({ unit: unitId ?? undefined, q: searching ? q : undefined })
         .then((res) => {
           if (!alive) return;
           setItems(res);
@@ -73,12 +96,12 @@ export default function DirectoryModal({ tk, isDark, s, onClose }: DirectoryModa
         })
         .catch(() => alive && setFailed(true))
         .finally(() => alive && setLoading(false));
-    }, 300);
+    }, searching ? 300 : 0);
     return () => {
       alive = false;
       clearTimeout(id);
     };
-  }, [department, q, canSearch]);
+  }, [unitId, q, searching, canSearch]);
 
   const fieldStyle = { background: cardBg, color: tk.input, borderColor: tk.cardBorder };
 
@@ -134,22 +157,8 @@ export default function DirectoryModal({ tk, isDark, s, onClose }: DirectoryModa
           </div>
         ) : (
           <div className={styles.body}>
-            <label className={styles.label} style={{ color: tk.muted }} htmlFor="dir-dept">{s.dirDepartment}</label>
-            <select
-              id="dir-dept"
-              className={styles.input}
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              style={fieldStyle}
-            >
-              <option value="">{s.dirPickDepartment}</option>
-              {departments.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
-
             <input
-              className={`${styles.input} ${styles.search}`}
+              className={styles.input}
               value={query}
               maxLength={60}
               placeholder={s.dirSearchPh}
@@ -158,17 +167,34 @@ export default function DirectoryModal({ tk, isDark, s, onClose }: DirectoryModa
               aria-label={s.dirSearchPh}
             />
 
+            {unit && (
+              <button type="button" className={styles.unitHead} style={{ color: accent }} onClick={() => openUnit(parentId)} aria-label={s.dirUp}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+                <span className={styles.unitName} title={unit.name}>{unit.name}</span>
+              </button>
+            )}
+
             <div className={styles.list} aria-busy={loading}>
               {failed ? (
                 <div className={styles.state} style={{ color: "#DC2626" }}>{s.dirError}</div>
-              ) : !canSearch ? (
-                <div className={styles.state} style={{ color: tk.muted }}>{s.dirHint}</div>
-              ) : loading && items.length === 0 ? (
+              ) : units === null ? (
                 <div className={styles.state} style={{ color: tk.muted }}>{s.dirLoading}</div>
-              ) : items.length === 0 ? (
-                <div className={styles.state} style={{ color: tk.muted }}>{s.dirEmpty}</div>
               ) : (
-                items.map((u) => (
+                <>
+                {!searching && children.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={styles.row}
+                    style={{ borderColor: tk.cardBorder }}
+                    onClick={() => openUnit(c.id)}
+                  >
+                    <MdFolder className={styles.unitIcon} size={22} color={accent} aria-hidden="true" />
+                    <span className={`${styles.rowBody} ${styles.unitName}`} style={{ color: tk.strong }} title={c.name}>{c.name}</span>
+                    <MdChevronRight className={styles.unitIcon} size={20} color={tk.muted} aria-hidden="true" />
+                  </button>
+                ))}
+                {items.map((u) => (
                   <button
                     key={u.id}
                     type="button"
@@ -180,15 +206,21 @@ export default function DirectoryModal({ tk, isDark, s, onClose }: DirectoryModa
                     <span className={styles.rowBody}>
                       <span className={styles.rowName} style={{ color: tk.strong }}>{u.full_name}</span>
                       <span className={styles.rowSub} style={{ color: tk.muted }}>
-                        {/* Bo'lim tanlanmagan (ism bo'yicha qidiruv) bo'lsa — bo'lim ham ko'rinsin */}
-                        {[u.position, department ? null : u.department].filter(Boolean).join(" · ") || "—"}
+                        {/* Qidiruvda natijalar turli bo'limdan — bo'lim ham ko'rinsin */}
+                        {[u.position, searching ? u.department : null].filter(Boolean).join(" · ") || "—"}
                       </span>
                     </span>
                     {u.ip_number && (
                       <span className={styles.rowIp} style={{ color: accent }}>{u.ip_number}</span>
                     )}
                   </button>
-                ))
+                ))}
+                {items.length === 0 && (searching || children.length === 0) && (
+                  <div className={styles.state} style={{ color: tk.muted }}>
+                    {loading && canSearch ? s.dirLoading : canSearch ? s.dirEmpty : s.dirHint}
+                  </div>
+                )}
+                </>
               )}
             </div>
           </div>
