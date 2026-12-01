@@ -115,6 +115,11 @@ def _employee(li: Tag, box: Tag, department_id: str | None) -> ParsedEmployee | 
 
 def _name(li: Tag) -> str:
     """Tugunning o'z nomi — ichki ro'yxatlar (bolalar, xodimlar) siz."""
+    # EDO uzun nomni "..." bilan kesib ko'rsatadi, to'lig'i — title'da
+    strong = li.select_one("strong.dept-name[title]")
+    if strong is not None and strong.find_parent("li") is li:
+        if title := " ".join(str(strong["title"]).split()):
+            return title
     clone = copy(li)
     while (el := clone.find(["ul", "ol", "li", "script", "style", "input", "svg"])):
         el.decompose()

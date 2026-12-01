@@ -135,7 +135,12 @@ async def crawl(client: EdoClient) -> list[TreeNode]:
         add(await client.children(current.edo_id), current)
         visited += 1
         if visited % 25 == 0:
-            logger.info("[EDO] %d tugun o'qildi, %d ta topildi", visited, len(nodes))
+            logger.info(
+                "[EDO] %d tugun o'qildi, %d ta topildi, %d ta xodim",
+                visited,
+                len(nodes),
+                len(placed),
+            )
     if skipped:
         logger.warning("[EDO] %d ta xodim qatori o'qilmadi", skipped)
     return list(nodes.values())

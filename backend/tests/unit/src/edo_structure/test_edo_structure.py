@@ -150,14 +150,14 @@ def test_employees_from_real_response() -> None:
         </ul>
         <li class="department-node" data-id="7619"><span class="toggle"><i class="fa"></i></span>
         <span class="bank-icon dept-name"><i class="fa fa-folder-open"></i></span>
-        <strong class="dept-name" title="X">IT boshqarmasi</strong>
+        <strong class="dept-name" title="IT boshqarmasi (to'liq)">IT bosh...</strong>
         <ul class="children" id="children-7619"></ul></li><style>.x {color: red}</style>"""
     )
     assert [(e.edo_id, e.full_name, e.position) for e in result.employees] == [
         ("196", "Aliyev Vali G\u2018ani o\u2018g\u2018li", "Departament direktori"),
         ("7", "Karimova Nodira", ""),
     ]
-    assert [(n.edo_id, n.name) for n in result.nodes] == [("7619", "IT boshqarmasi")]
+    assert [(n.edo_id, n.name) for n in result.nodes] == [("7619", "IT boshqarmasi (to'liq)")]
     assert (result.skipped, result.unknown) == (1, 0)
 
 
