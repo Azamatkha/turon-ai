@@ -440,7 +440,6 @@ export const admin: AdminStrings = {
   edoInactive: "Неактивные",
   edoReport: (created: number, updated: number, deactivated: number) => `Новых: ${created}, обновлено: ${updated}, деактивировано: ${deactivated}`,
   edoEmployees: "Сотрудники",
-  edoPeople: (n: number) => `сотрудников: ${n}`,
   edoSearch: "Поиск по подразделению, сотруднику или должности",
   edoShowInactive: "Показывать неактивные",
   edoEmpty: "Пока нет данных",

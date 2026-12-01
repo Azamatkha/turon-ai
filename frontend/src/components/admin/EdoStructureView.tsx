@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MdChevronRight, MdFolder, MdFolderOpen, MdPerson } from "react-icons/md";
 import { getEdoStructure, startEdoSync, type EdoStructure } from "../../services/edoStructureService";
 import type { AdminStrings } from "../../types/i18n";
 import { buildEdoTree, filterEdo, type EdoTreeNode } from "../../utils/edoTree";
@@ -35,12 +36,11 @@ function Branch({ node, open, forceOpen, onToggle, admin }: BranchProps) {
   const expanded = hasChildren && (forceOpen || open.has(node.edo_id));
   const label = (
     <>
-      <span className={styles.arrow} aria-hidden="true">{hasChildren ? (expanded ? "▾" : "▸") : "•"}</span>
+      <span className={expanded ? `${styles.arrow} ${styles.arrowOpen}` : styles.arrow} aria-hidden="true">
+        {hasChildren && <MdChevronRight />}
+      </span>
+      <span className={styles.folder} aria-hidden="true">{expanded ? <MdFolderOpen /> : <MdFolder />}</span>
       <span className={node.is_active ? styles.name : `${styles.name} ${styles.inactive}`}>{node.name}</span>
-      {node.children.length > 0 && <span className={styles.count}>{node.children.length}</span>}
-      {node.employees.length > 0 && (
-        <span className={styles.people}>{admin.edoPeople(node.employees.length)}</span>
-      )}
       {!node.is_active && <span className={styles.badge}>{admin.edoInactive}</span>}
     </>
   );
@@ -57,10 +57,12 @@ function Branch({ node, open, forceOpen, onToggle, admin }: BranchProps) {
         <ul className={styles.list}>
           {node.employees.map((e) => (
             <li key={`p-${e.edo_id}`} className={styles.person}>
+              <span className={styles.avatar} aria-hidden="true"><MdPerson /></span>
               <span className={e.is_active ? styles.personName : `${styles.personName} ${styles.inactive}`}>
                 {e.full_name}
               </span>
-              {e.position && <span className={styles.position}>{e.position}</span>}
+              {/* Uzun lavozim "…" bilan kesiladi, to'lig'i — ustiga borganda */}
+              {e.position && <span className={styles.position} title={e.position}>{e.position}</span>}
               {!e.is_active && <span className={styles.badge}>{admin.edoInactive}</span>}
             </li>
           ))}

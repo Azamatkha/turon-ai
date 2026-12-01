@@ -441,7 +441,6 @@ export const admin: AdminStrings = {
   edoInactive: "Нофаол",
   edoReport: (created: number, updated: number, deactivated: number) => `Янги: ${created}, янгиланган: ${updated}, нофаол қилинган: ${deactivated}`,
   edoEmployees: "Ходимлар",
-  edoPeople: (n: number) => `${n} ходим`,
   edoSearch: "Бўлим, ходим ёки лавозим бўйича қидириш",
   edoShowInactive: "Нофаолларни ҳам кўрсатиш",
   edoEmpty: "Ҳозирча маълумот йўқ",

@@ -106,13 +106,17 @@
 }
 
 .list {
-  margin: 0;
-  padding: 0 0 0 20px;
+  margin: 0 0 4px 19px;
+  padding: 0 0 0 12px;
   list-style: none;
+  /* Daraja chizig'i — ota bo'lim strelkasi ostidan tushadi */
+  border-left: 1px solid var(--adm-border-2);
 }
 
 .rootList {
-  padding-left: 0;
+  margin: 0;
+  padding: 0;
+  border-left: none;
 }
 
 .node {
@@ -127,7 +131,14 @@
   color: var(--adm-text-body);
   font: inherit;
   font-size: 14px;
+  font-weight: 500;
   text-align: left;
+}
+
+.rootList > li > .node {
+  color: var(--adm-text-strong);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 button.node {
@@ -135,12 +146,32 @@ button.node {
 }
 
 button.node:hover {
-  background: var(--adm-hover);
+  background: var(--adm-accent-bg);
+}
+
+button.node:focus-visible {
+  outline: 2px solid var(--adm-accent);
+  outline-offset: -2px;
+}
+
+.arrow,
+.folder {
+  display: inline-flex;
+  flex: 0 0 18px;
+  font-size: 18px;
 }
 
 .arrow {
-  flex: 0 0 14px;
   color: var(--adm-text-muted);
+  transition: transform 0.15s ease;
+}
+
+.arrowOpen {
+  transform: rotate(90deg);
+}
+
+.folder {
+  color: var(--adm-accent);
 }
 
 .name {
@@ -153,7 +184,6 @@ button.node:hover {
   text-decoration: line-through;
 }
 
-.count,
 .badge {
   flex: 0 0 auto;
   padding: 1px 8px;
@@ -164,33 +194,54 @@ button.node:hover {
   font-weight: 600;
 }
 
-.people {
-  flex: 0 0 auto;
-  color: var(--adm-text-muted);
-  font-size: 12px;
-}
-
-/* Xodim: strelka o'rni bo'sh — nomi bo'lim nomi bilan bir chiziqda */
 .person {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  padding: 5px 10px 5px 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
   font-size: 14px;
   color: var(--adm-text-body);
 }
 
+.person:hover {
+  background: var(--adm-hover);
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--adm-accent-bg);
+  color: var(--adm-accent);
+  font-size: 15px;
+}
+
 .personName {
-  font-weight: 600;
+  /* Joy yetmasa avval lavozim qisqaradi, ism emas */
+  flex: 0 0 auto;
+  max-width: 70%;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
+/* Lavozim bir qatorda: sig'magani "…" */
 .position {
-  color: var(--adm-text-muted-2);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--adm-text-muted);
   font-size: 13px;
-  font-style: italic;
-  overflow-wrap: anywhere;
+}
+
+.position::before {
+  content: "— ";
 }
 
 .empty {
@@ -202,16 +253,45 @@ button.node:hover {
 
 @media (max-width: 560px) {
   .list {
-    padding-left: 12px;
+    margin-left: 12px;
+    padding-left: 4px;
   }
 
   .rootList {
+    margin-left: 0;
     padding-left: 0;
+  }
+
+  /* Tor ekranda lavozim ism ostida */
+  .person {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 0 8px;
+  }
+
+  .personName {
+    max-width: 100%;
+  }
+
+  .avatar {
+    grid-row: span 2;
+  }
+
+  .position,
+  .person .badge {
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .position::before {
+    content: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wrap {
+  .wrap,
+  .arrow {
     transition: none;
   }
 }
