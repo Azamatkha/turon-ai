@@ -545,6 +545,93 @@ def _format_employee_answer(
     )
 
 
+# Kod tuzgan xodim javobining ruschasi: maydon nomlari va sarlavhalar. Ism, bo'lim
+# va lavozim bazadagidek qoladi. Tartib muhim: uzun ibora oldin.
+_RU_EMPLOYEE_PARTS: tuple[tuple[str, str], ...] = (
+    (r"ichki raqam \(IP\): yo'q", "внутренний номер (IP): нет"),
+    (r"ichki raqam \(IP\):", "внутренний номер (IP):"),
+    (r"\btelefon: ", "телефон: "),
+    (
+        r"raqami bazaga kiritilmagan \(IP ham, telefon ham yo'q\)\.",
+        "номера в базе нет (ни IP, ни телефона).",
+    ),
+    (
+        r"Quyidagilar BOSHQA xodimlar, raqamlar ham o'zlariniki\. Ular u bilan bir "
+        r"bo'limda \(«(.+?)»\) ishlaydi — kerakli odamni ulardan so'rashingiz mumkin:",
+        r"Ниже — ДРУГИЕ сотрудники и их собственные номера. Они работают в том же "
+        r"подразделении («\1») — через них можно найти нужного человека:",
+    ),
+    (
+        r"Quyidagilar BOSHQA xodimlar — shu bo'limda ishlaydi, kerakli odamni ulardan "
+        r"so'rashingiz mumkin:",
+        "Ниже — ДРУГИЕ сотрудники этого подразделения, через них можно найти нужного "
+        "человека:",
+    ),
+    (
+        r"Bo'limidagi boshqa xodimlarning raqami ham topilmadi:",
+        "Номеров других сотрудников его подразделения тоже нет:",
+    ),
+    (r"So'ralgan odam topilmadi\.", "Этот сотрудник не найден."),
+    (
+        r"«([^»]+)» bo'limida «([^»]+)» ismli xodim topilmadi\.",
+        r"В подразделении «\1» сотрудник с именем «\2» не найден.",
+    ),
+    (r"«([^»]+)» ismli xodim topilmadi\.", r"Сотрудник с именем «\1» не найден."),
+    (
+        r"Boshqa bo'limlarda «([^»]+)» ismli (\d+) ta xodim bor:",
+        r"В других подразделениях сотрудников с именем «\1»: \2",
+    ),
+    (
+        r"«([^»]+)» bo'limida «([^»]+)» ismli (\d+) ta xodim bor:",
+        r"В подразделении «\1» сотрудников с именем «\2»: \3",
+    ),
+    (
+        r"«([^»]+)» familiyali xodim bazada topilmadi\.",
+        r"Сотрудник с фамилией «\1» не найден.",
+    ),
+    (r"«([^»]+)» ismli (\d+) ta xodim bor:", r"Сотрудников с именем «\1»: \2"),
+    (r"So'rovingizga mos (\d+) ta xodim:", r"По вашему запросу сотрудников: \1"),
+    (
+        r"Shu so'rov bo'yicha (\d+) ta xodim topildi:",
+        r"По этому запросу найдено сотрудников: \1",
+    ),
+    (r" xodimlari \((?:jami )?(\d+) ta\)", r" — сотрудники (\1)"),
+    (
+        r"Qaysi biri kerak\? Bo'lim nomini yoki tartib raqamini yozing\.",
+        "Кто именно нужен? Напишите подразделение или порядковый номер.",
+    ),
+    (
+        r"Qaysi biri kerak\? Tartib raqamini yozing\.",
+        "Кто именно нужен? Напишите порядковый номер.",
+    ),
+    (
+        r"kerakli odamni ulardan so'rashingiz mumkin",
+        "через них можно найти нужного человека",
+    ),
+)
+
+
+def _localize_employee(text: str, lang: ReplyLang) -> str:
+    """Kod tuzgan xodim javobini foydalanuvchi tiliga keltiradi."""
+    if lang == "uz_cyrl":
+        return to_cyrillic(text)
+    if lang == "ru":
+        for pattern, repl in _RU_EMPLOYEE_PARTS:
+            text = re.sub(pattern, repl, text)
+    return text
+
+
+def _asked_person_tokens(person: str, emps: list[dict[str, Any]]) -> list[str]:
+    """Router ajratgan odam ismining so'zlari. Lavozim yoki topilgan bo'lim
+    nomidagi so'z ism emas (router ba'zan "IT direktori" ni ham ism deydi)."""
+    unit = [t for e in emps for t in _org_tokens(e, ("department", "division"))]
+    return [
+        t
+        for t in _name_query_tokens(to_latin(person).lower())
+        if not _is_role_word(t) and not _token_fits(t, unit)
+    ]
+
+
 def _match_by_number(
     emps: list[dict[str, Any]], q_lower: str
 ) -> list[dict[str, Any]]:
@@ -2813,7 +2900,7 @@ def translation_task_note(target: str) -> str:
 # berardi — ro'yxatda "Rahbar o'rinbosari" turgan bo'lsa ham. Endi oxirgi
 # javob xodim ro'yxati bo'lsa, yangi savol AVVAL o'sha ro'yxat ichidan
 # qidiriladi (kod bilan, model taxminisiz).
-_EMP_ANSWER_MARKER = "ichki raqam (ip)"
+_EMP_ANSWER_MARKERS = ("ichki raqam (ip)", "vnutrenniy nomer (ip)")
 _ROLE_STEMS = (
     "rahbar", "raxbar", "boshliq", "boshqaruvchi", "direktor", "rais",
     "mudir", "nachalnik", "rukovodit", "upravlyayu",
@@ -2855,7 +2942,8 @@ def _employee_list_question(history: list[ChatTurn] | None) -> str | None:
     last, prev = history[-1], history[-2]
     if last.role != "assistant" or prev.role != "user":
         return None
-    if _EMP_ANSWER_MARKER not in to_latin(last.content).lower():
+    text = to_latin(last.content).lower()
+    if not any(m in text for m in _EMP_ANSWER_MARKERS):
         return None
     # "Hammasini" dan keyingi savol — ro'yxatni chiqargan asl savolga tayanadi
     if _asks_all(prev.content) and len(history) >= 4:

@@ -1,0 +1,152 @@
+/* Qo'shimcha yordamchilar: bo'sh sahifada kartalar, suhbatda ixcham qator.
+   Ranglar (tk) komponentdan inline keladi — bu yerda faqat tuzilma. */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 860px;
+  margin-bottom: 22px;
+}
+
+.card,
+.pill {
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 18px 10px 16px;
+  border-radius: 18px;
+  text-align: center;
+  backdrop-filter: var(--tu-glass-blur);
+  -webkit-backdrop-filter: var(--tu-glass-blur);
+}
+
+.card:hover {
+  transform: translateY(-3px);
+}
+
+/* Chegara rangi inline (tk.cardBorder) — shuning uchun !important */
+.card:hover,
+.pill:hover {
+  border-color: #4059be !important;
+}
+
+.icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  background: rgba(90, 120, 224, 0.14);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.card .icon {
+  width: 46px;
+  height: 46px;
+  margin-bottom: 8px;
+  font-size: 24px;
+}
+
+.card:hover .icon,
+.pill:hover .icon {
+  background: linear-gradient(140deg, #4059be, #193070);
+  color: #fff !important;
+}
+
+.card .label {
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+.hint {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Suhbat paytida — Composer bilan bir xil kenglikda bitta qator */
+.strip {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  width: calc(100% - 44px);
+  max-width: min(960px, 86%);
+  margin: 0 auto;
+  padding: 6px 0 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pill {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 11px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pill .icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+@media (max-width: 900px) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .strip {
+    width: 100%;
+    max-width: 100%;
+    padding: 6px 16px 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-width: 340px;
+  }
+
+  .card {
+    padding: 14px 8px 12px;
+  }
+
+  .strip {
+    padding: 4px 12px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .pill,
+  .icon {
+    transition: none;
+  }
+
+  .card:hover {
+    transform: none;
+  }
+}

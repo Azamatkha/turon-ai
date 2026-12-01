@@ -132,8 +132,13 @@ export interface ChatStaticStrings {
   reportTooLarge: string;
   reportBadType: string;
   reportRequired: string;
-  // "Qo'shimcha yordamchilar" menyusi (kurs, kalkulyator, EDO yo'riqnomasi va h.k.)
+  // "Qo'shimcha yordamchilar" (kurs, kalkulyator, EDO yo'riqnomasi va h.k.) va karta izohlari
   miniApps: string;
+  ratesHint: string;
+  calculatorHint: string;
+  convCardHint: string;
+  dirCardHint: string;
+  guidesHint: string;
   // PDF konvertor (Word/Excel/PowerPoint/rasm -> PDF)
   convTitle: string;
   convDrop: string;

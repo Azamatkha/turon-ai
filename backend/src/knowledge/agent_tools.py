@@ -137,7 +137,7 @@ async def find_employee(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     emps = await uc._directory_hits(query)
     note: str | None = None
     if not emps:
-        route = await uc._employee_route(query)
+        route = await uc._employee_answer(query, None)
         if route is not None and route[0] == "answer":
             emps, note = route[1], uc._emp_note
     if not emps:

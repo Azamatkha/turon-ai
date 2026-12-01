@@ -41,6 +41,7 @@ from src.knowledge.answer_helpers import (
     _RESPONSIBLE_STEMS,
     _UNIT_LIST_NOTE_RE,
     _all_employees,
+    _asked_person_tokens,
     _asks_about_organization,
     _asks_all,
     _asks_contacts_howto,
@@ -78,6 +79,7 @@ from src.knowledge.answer_helpers import (
     _last_turn_was_clarify,
     _listed_employees,
     _localize,
+    _localize_employee,
     _match_by_number,
     _match_employees_ex,
     _mentions_catalog_title,
@@ -830,6 +832,10 @@ class AnswerQuestionUseCase:
     _emp_note: str | None = None
     # Oxirgi xodim qidiruvida qaralgan barcha xodimlar ("hammasini" uchun)
     _emp_people: list[dict[str, Any]] = []
+    # Javob so'ralgan odam o'rniga BOSHQA xodimlar ekani sarlavhada ochiq aytilgan
+    _emp_substitute: bool = False
+    # Savolda kod tushuntira olmagan so'z bor — javob chiqishdan OLDIN tekshiriladi
+    _emp_uncertain: bool = False
 
     async def _employee_route(
         self, question: str
@@ -842,6 +848,8 @@ class AnswerQuestionUseCase:
         None — bu xodim savoli emas (mahsulot RAG'ga o'tadi)."""
         self._emp_note = None
         self._emp_people = []
+        self._emp_substitute = False
+        self._emp_uncertain = False
         # Xodimlarni doc_type filtri bilan TO'LIQ sahifalab olamiz — 5000'lik
         # scroll_all cheklovi kolleksiya kattalashganda xodimlarni "yo'qotib"
         # qo'yardi (shuning uchun bir xil savol goh topib, goh topmasdi).
@@ -998,7 +1006,102 @@ class AnswerQuestionUseCase:
                     break
         if route is None or route[0] != "answer":
             return route
-        return "answer", await self._pick_asked(question, route[1])
+        emps = route[1]
+        q_lower = q.lower()
+        # Raqam so'ralgan ("2210 kimniki") yoki o'rnini bosuvchilar allaqachon
+        # tushuntirilgan — tekshiradigan narsa yo'q
+        if re.search(r"\d{2,}", q_lower) or self._emp_substitute:
+            return "answer", emps
+        if decision is not None and decision.intent is Intent.EMPLOYEE:
+            asked = _asked_person_tokens(decision.person_name, emps)
+            if asked:
+                return "answer", await self._only_asked(
+                    asked, decision.department, emps
+                )
+        # Yagona odam va ismi savolda bor — bu aynan o'sha ("Muzaffar akaning raqami")
+        if len(emps) == 1 and _best_name_matches(emps, _name_query_tokens(q_lower))[1]:
+            return "answer", emps
+        self._emp_uncertain = _has_unexplained_words(emps, q_lower)
+        emps = await self._pick_asked(question, emps)
+        if self._emp_substitute:
+            self._emp_uncertain = False
+        return "answer", emps
+
+    async def _only_asked(
+        self, asked: list[str], unit: str, emps: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Savolda ODAM ISMI aytilgan — javobda faqat shu ismdagilar bo'ladi.
+
+        "Gulbaxor из бухгалтерии": bo'limda raqami bor yagona xodim (boshqa odam)
+        hech qanday izohsiz qaytarilgan edi (2026-12-01). Ismi mos odam bo'lmasa,
+        u raqamsizlar va tuzilmadan qidiriladi; topilmasa bu ochiq aytiladi."""
+        fit = _best_name_matches(emps, asked)[1]
+        if fit:
+            if len(fit) < len(emps) and _best_name_matches(emps, asked)[0][0] == len(asked):
+                self._emp_note = None
+                return await self._with_colleagues(fit)
+            return emps
+        people = self._emp_people
+        everyone = [*people, *await self._edo_only(people)]
+        label = " ".join(t.capitalize() for t in asked)
+        unit_lat = to_latin(unit).strip()
+        if unit_lat:
+            inside = silent_in_unit(everyone, f"{unit_lat} {' '.join(asked)}".lower())
+            if inside:
+                return await self._named(inside, label, "")
+        found = _best_name_matches(everyone, asked)[1]
+        dept = str(emps[0].get("department") or "").strip()
+        missing = (
+            f"«{dept}» bo'limida «{label}» ismli xodim topilmadi."
+            if unit_lat and dept
+            else f"«{label}» ismli xodim topilmadi."
+        )
+        if found:
+            return await self._named(found, label, missing)
+        self._emp_substitute = True
+        self._emp_note = (
+            f"{missing}\n\nQuyidagilar BOSHQA xodimlar — shu bo'limda ishlaydi, "
+            "kerakli odamni ulardan so'rashingiz mumkin:"
+        )
+        return emps[:MAX_COLLEAGUES]
+
+    async def _named(
+        self, found: list[dict[str, Any]], label: str, missing: str
+    ) -> list[dict[str, Any]]:
+        """Ismi mos topilganlar: bittasi raqamsiz bo'lsa — bo'limdoshlari bilan,
+        bir nechta bo'lsa — tanlash uchun ro'yxat (raqami borlar oldinda)."""
+        self._emp_note = None
+        if len(found) == 1:
+            shown = await self._with_colleagues(found)
+            if missing:
+                rest = self._emp_note or (
+                    f"Boshqa bo'limlarda «{label}» ismli 1 ta xodim bor:"
+                )
+                self._emp_note = f"{missing} {rest}"
+            return shown
+        shown = sorted(found, key=lambda e: not _has_contact(e))[:60]
+        where = "Boshqa bo'limlarda " if missing else ""
+        self._emp_note = f"{missing} {where}«{label}» ismli {len(shown)} ta xodim bor:".strip()
+        return shown
+
+    async def _checked_employee_text(
+        self, question: str, text: str, history: list[ChatTurn] | None, lang: ReplyLang
+    ) -> str:
+        """Ishonchsiz xodim javobi foydalanuvchiga chiqishidan OLDIN modelga
+        tekshirtiriladi. Mos kelmasa — begona raqam o'rniga aniqlashtirish
+        so'raladi (model ro'yxatni qayta yozmaydi: soxta xodim to'qigan edi)."""
+        if not self._emp_uncertain or not config.ai.ANSWER_VERIFY:
+            return text
+        v = await verify_answer(self.ai_client, question, text, history, review=True)
+        if v is None:
+            return text
+        self.last_verdict = "ok" if v.ok else "failed"
+        self.last_verdict_note = v.analysis or v.problem or None
+        if v.ok:
+            return text
+        logger.warning("Xodim javobi rad etildi | %r | %s", question[:200], v.problem)
+        self.last_outcome = "no_info"
+        return _localize(EMPLOYEE_NOT_FOUND_REPLY, lang)
 
     async def _pick_asked(
         self, question: str, emps: list[dict[str, Any]]
@@ -1013,7 +1116,7 @@ class AnswerQuestionUseCase:
         )
         q_lower = to_latin(question).lower()
         if (
-            len(emps) < 2
+            not emps
             or not is_unit_list
             or re.search(r"\d{2,}", q_lower)
             or not _has_unexplained_words(emps, q_lower)
@@ -1027,9 +1130,10 @@ class AnswerQuestionUseCase:
             if silent:
                 self._emp_note = None
                 return await self._with_colleagues(silent[:60])
+            self._emp_substitute = True
             self._emp_note = (
-                "So'ralgan odam topilmadi. Shu bo'limda ishlaydiganlarning raqami "
-                "bor — kerakli odamni ulardan so'rashingiz mumkin:"
+                "So'ralgan odam topilmadi.\n\nQuyidagilar BOSHQA xodimlar — shu "
+                "bo'limda ishlaydi, kerakli odamni ulardan so'rashingiz mumkin:"
             )
             return emps[:MAX_COLLEAGUES]
         chosen = picked[1]
@@ -1084,6 +1188,7 @@ class AnswerQuestionUseCase:
         shown, self._emp_note = suggest_colleagues(
             emps[0], self._emp_people, await org_structure()
         )
+        self._emp_substitute = True
         return shown
 
     async def _employee_followup(
@@ -1098,6 +1203,8 @@ class AnswerQuestionUseCase:
         sarlavhasi `_emp_note` da."""
         self._emp_note = None
         self._emp_people = []
+        self._emp_substitute = False
+        self._emp_uncertain = False
         prev_q = _employee_list_question(history)
         if prev_q is None:
             return None
@@ -2141,7 +2248,7 @@ class AnswerQuestionUseCase:
             emp_text = _format_employee_answer(picked, question, self._emp_note)
             yield {
                 "type": "delta",
-                "text": to_cyrillic(emp_text) if want_cyrillic else emp_text,
+                "text": _localize_employee(emp_text, lang),
             }
             yield {
                 "type": "done",
@@ -2175,7 +2282,7 @@ class AnswerQuestionUseCase:
                 emp_text = _format_employee_answer(hits[:60], question)
                 yield {
                     "type": "delta",
-                    "text": to_cyrillic(emp_text) if want_cyrillic else emp_text,
+                    "text": _localize_employee(emp_text, lang),
                 }
                 yield {
                     "type": "done",
@@ -2571,9 +2678,14 @@ class AnswerQuestionUseCase:
             # tushib, keyin boshqa savolga ham shu javob qaytib qolardi.
             self.last_intent = Intent.EMPLOYEE.value
             emp_text = _format_employee_answer(emps, question, self._emp_note)
+            emp_text = _localize_employee(emp_text, lang)
+            if self._emp_uncertain:
+                yield {"type": "status", "step": "verify"}
             yield {
                 "type": "delta",
-                "text": to_cyrillic(emp_text) if want_cyrillic else emp_text,
+                "text": await self._checked_employee_text(
+                    question, emp_text, history, lang
+                ),
             }
             yield {
                 "type": "done",
@@ -2881,7 +2993,7 @@ class AnswerQuestionUseCase:
         if picked:
             emp_text = _format_employee_answer(picked, question, self._emp_note)
             return AnswerResult(
-                answer=to_cyrillic(emp_text) if want_cyrillic else emp_text,
+                answer=_localize_employee(emp_text, lang),
                 sources=[],
                 finish_reason="stop",
                 completion_tokens=0,
@@ -2905,7 +3017,7 @@ class AnswerQuestionUseCase:
             if hits:
                 emp_text = _format_employee_answer(hits[:60], question)
                 return AnswerResult(
-                    answer=to_cyrillic(emp_text) if want_cyrillic else emp_text,
+                    answer=_localize_employee(emp_text, lang),
                     sources=[],
                     finish_reason="stop",
                     completion_tokens=0,
@@ -3118,8 +3230,11 @@ class AnswerQuestionUseCase:
             # tushib, keyin boshqa savolga ham shu javob qaytib qolardi.
             self.last_intent = Intent.EMPLOYEE.value
             emp_text = _format_employee_answer(emps, question, self._emp_note)
+            emp_text = _localize_employee(emp_text, lang)
             return AnswerResult(
-                answer=to_cyrillic(emp_text) if want_cyrillic else emp_text,
+                answer=await self._checked_employee_text(
+                    question, emp_text, history, lang
+                ),
                 sources=[],
                 finish_reason="stop",
                 completion_tokens=router_tokens,

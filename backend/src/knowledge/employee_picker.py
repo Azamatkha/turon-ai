@@ -48,7 +48,7 @@ async def pick_employees(
     ai_client: BaseAIClient | None, question: str, emps: list[dict[str, Any]]
 ) -> tuple[str, list[dict[str, Any]]] | None:
     """("people", tanlanganlar) | ("unit", []) | ("absent", []); None — aniqlanmadi."""
-    if ai_client is None or not 2 <= len(emps) <= MAX_LISTED:
+    if ai_client is None or not 1 <= len(emps) <= MAX_LISTED:
         return None
     listing = "\n".join(_entry(i, e) for i, e in enumerate(emps, 1))
     try:

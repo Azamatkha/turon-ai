@@ -1,25 +1,10 @@
 import { useState } from "react";
-import {
-  MdCurrencyExchange,
-  MdDialpad,
-  MdInsights,
-  MdOndemandVideo,
-  MdOutlineAdminPanelSettings,
-  MdPictureAsPdf,
-} from "react-icons/md";
-import { FaCalculator } from "react-icons/fa6";
+import { MdOutlineAdminPanelSettings } from "react-icons/md";
 import { LuBadgeHelp } from "react-icons/lu";
 import LangSwitcher from "../LangSwitcher";
 import ThemeToggle from "./ThemeToggle";
-import CalculatorModal from "./CalculatorModal";
-import RatesModal from "./RatesModal";
 import NotificationsBell from "./NotificationsBell";
 import ReportModal from "./ReportModal";
-import MiniAppsMenu, { type MiniApp } from "./MiniAppsMenu";
-import DirectoryModal from "./DirectoryModal";
-import ConverterModal from "./ConverterModal";
-import SheetReportModal from "./SheetReportModal";
-import GuidesModal from "./GuidesModal";
 import HButton from "../common/HButton";
 import ChatExportMenu from "./ChatExportMenu";
 import StarBorder from "../common/StarBorder";
@@ -28,10 +13,6 @@ import type { Lang } from "../../types/lang";
 import type { Msg, ThemeTokens } from "../../types/chat";
 import type { ChatStaticStrings } from "../../types/i18n";
 import styles from "./ChatHeader.module.css";
-
-// Excel hisobot hozircha foydalanuvchiga ko'rsatilmaydi (kodi va endpointi
-// joyida). Qaytarish uchun shu qiymatni true qilish yetarli.
-const SHEET_REPORT_ENABLED: boolean = false;
 
 interface ChatHeaderProps {
   title: string;
@@ -56,25 +37,7 @@ export default function ChatHeader({
 }: ChatHeaderProps) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
-  const [calcOpen, setCalcOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [ratesOpen, setRatesOpen] = useState(false);
-  const [dirOpen, setDirOpen] = useState(false);
-  const [convOpen, setConvOpen] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [guidesOpen, setGuidesOpen] = useState(false);
-
-  // Yangi mini-ilova qo'shish uchun shu ro'yxatga bitta yozuv qo'shiladi
-  const miniApps: MiniApp[] = [
-    { id: "rates", label: s.rates, icon: <MdCurrencyExchange size={22} />, onOpen: () => setRatesOpen(true) },
-    { id: "calculator", label: s.calculator, icon: <FaCalculator size={19} />, onOpen: () => setCalcOpen(true) },
-    { id: "converter", label: s.convTitle, icon: <MdPictureAsPdf size={22} />, onOpen: () => setConvOpen(true) },
-    ...(SHEET_REPORT_ENABLED
-      ? [{ id: "sheet-report", label: s.srTitle, icon: <MdInsights size={22} />, onOpen: () => setSheetOpen(true) }]
-      : []),
-    { id: "directory", label: s.dirTitle, icon: <MdDialpad size={22} />, onOpen: () => setDirOpen(true) },
-    { id: "edo-guides", label: s.guidesTitle, icon: <MdOndemandVideo size={22} />, onOpen: () => setGuidesOpen(true) },
-  ];
 
   // Navbar tugmalari chetidagi aylanuvchi nur: dark'da oq, light'da brend ko'k
   const star = (node: React.ReactNode, radius = 10) => (
@@ -156,11 +119,7 @@ export default function ChatHeader({
             <MdOutlineAdminPanelSettings size={20} />
           </HButton>
         )}
-        {/* Kurs, kalkulyator, EDO yo'riqnomasi va keyingi mini-ilovalar bitta
-            "Qo'shimcha yordamchilar" menyusida — header tugmalar bilan to'lib ketmasin */}
-        {star(<MiniAppsMenu apps={miniApps} tk={tk} isDark={isDark} s={s} />)}
-        {/* Muammo yoki taklif — yordamchi vosita emas, shuning uchun menyuda
-            emas, alohida tugma */}
+        {/* Qo'shimcha yordamchilar (kurs, kalkulyator, ...) — MiniApps.tsx da */}
         {star(<HButton
           onClick={() => setReportOpen(true)}
           data-tip={s.report}
@@ -177,33 +136,10 @@ export default function ChatHeader({
         {star(<ThemeToggle isDark={isDark} onToggle={onToggleTheme} tk={tk} label={isDark ? s.dayMode : s.nightMode} />, 15)}
       </div>
 
-      {calcOpen && (
-        <CalculatorModal tk={tk} isDark={isDark} s={s} onClose={() => setCalcOpen(false)} />
-      )}
-
       {reportOpen && (
         <ReportModal tk={tk} isDark={isDark} s={s} onClose={() => setReportOpen(false)} />
       )}
 
-      {convOpen && (
-        <ConverterModal tk={tk} isDark={isDark} s={s} onClose={() => setConvOpen(false)} />
-      )}
-
-      {sheetOpen && (
-        <SheetReportModal tk={tk} isDark={isDark} lang={lang} s={s} onClose={() => setSheetOpen(false)} />
-      )}
-
-      {dirOpen && (
-        <DirectoryModal tk={tk} isDark={isDark} s={s} onClose={() => setDirOpen(false)} />
-      )}
-
-      {guidesOpen && (
-        <GuidesModal tk={tk} isDark={isDark} s={s} onClose={() => setGuidesOpen(false)} />
-      )}
-
-      {ratesOpen && (
-        <RatesModal tk={tk} isDark={isDark} s={s} onClose={() => setRatesOpen(false)} />
-      )}
     </header>
   );
 }

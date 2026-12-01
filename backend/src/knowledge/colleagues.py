@@ -211,7 +211,7 @@ def suggest_colleagues(
     who = _display_name(str(person.get("fish", "")))
     if position := str(person.get("position") or "").strip():
         who = f"{who} ({position})"
-    no_number = f"{who} — ichki raqami (IP) ham, telefoni ham kiritilmagan."
+    no_number = f"{who} — raqami bazaga kiritilmagan (IP ham, telefon ham yo'q)."
     found = _contacts(person, people, structure)
     if found is None:
         return [person], (
@@ -219,8 +219,9 @@ def suggest_colleagues(
         )
     unit, emps = found
     return emps[:MAX_COLLEAGUES], (
-        f"{no_number} Lekin u bilan bir bo'limda («{unit}») ishlaydiganlarning raqami "
-        "bor — kerakli odamni ulardan so'rashingiz mumkin:"
+        f"{no_number}\n\nQuyidagilar BOSHQA xodimlar, raqamlar ham o'zlariniki. Ular "
+        f"u bilan bir bo'limda («{unit}») ishlaydi — kerakli odamni ulardan so'rashingiz "
+        "mumkin:"
     )
 
 

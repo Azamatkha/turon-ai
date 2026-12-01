@@ -28,7 +28,7 @@ class _UC:
     async def _directory_hits(self, q: str) -> list[dict[str, Any]]:
         return self.dir_hits
 
-    async def _employee_route(self, q: str):  # noqa: ANN202
+    async def _employee_answer(self, q: str, decision: object):  # noqa: ANN202
         return self.route
 
 

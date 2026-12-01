@@ -1,4 +1,4 @@
-import { Ref, useEffect, useRef, useState } from "react";
+import { ReactNode, Ref, useEffect, useRef, useState } from "react";
 import { RiContactsBook2Line, RiCopperCoinLine, RiGlobalLine, RiHandCoinLine, RiMore2Fill } from "react-icons/ri";
 import { MdCurrencyExchange, MdOutlineCreditCard, MdOutlineLocationOn, MdOutlineSavings } from "react-icons/md";
 import HButton from "../common/HButton";
@@ -93,6 +93,8 @@ interface MessageAreaProps {
   hasMessages: boolean;
   greeting: string;
   sub: string;
+  // Bo'sh holatda salomlashuv ostidagi yordamchi kartalari
+  tools?: ReactNode;
   suggestions: readonly string[];
   onSuggestionClick: (label: string) => void;
   rawMsgs: Msg[];
@@ -113,7 +115,7 @@ interface MessageAreaProps {
 type Vote = "up" | "down";
 
 export default function MessageArea({
-  scrollRef, isEmpty, hasMessages, greeting, sub, suggestions, onSuggestionClick, rawMsgs, thinking, generating, liveSteps, onRegenerate, onEditResend, tk, isDark, s, onVote, newAlphabet = false,
+  scrollRef, isEmpty, hasMessages, greeting, sub, tools, suggestions, onSuggestionClick, rawMsgs, thinking, generating, liveSteps, onRegenerate, onEditResend, tk, isDark, s, onVote, newAlphabet = false,
 }: MessageAreaProps) {
   const accent = isDark ? PRIMARY_ON_DARK : ACCENT;
   // Backend javobni amaldagi lotinda yozadi (kesh, tekshiruv, jurnal shu
@@ -205,6 +207,7 @@ export default function MessageArea({
         <div className={styles.emptyState}>
           <div className={styles.greeting} style={{ color: tk.strong, whiteSpace: "pre-line" }}>{greeting}</div>
           <div className={styles.subtext} style={{ color: tk.muted }}>{sub}</div>
+          {tools}
           <div className={styles.suggestions}>
             {suggestions.map((label, idx) => {
               // Taklif soni ikonka sonidan oshib ketsa ham chip chizilaveradi

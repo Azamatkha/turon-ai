@@ -15,6 +15,7 @@ import ContactsPromptModal from "../components/chat/ContactsPromptModal";
 import ChatHeader from "../components/chat/ChatHeader";
 import MessageArea from "../components/chat/MessageArea";
 import Composer from "../components/chat/Composer";
+import MiniApps from "../components/chat/MiniApps";
 import GridPattern from "../components/GridPattern";
 import OrbitRings from "../components/OrbitRings";
 import CosmicSingularity from "../components/CosmicSingularity";
@@ -398,6 +399,7 @@ export default function ChatPage() {
           hasMessages={hasMessages}
           greeting={T.greeting(userName)}
           sub={T.sub}
+          tools={<MiniApps variant="cards" tk={tk} isDark={isDark} lang={lang} s={S} />}
           suggestions={T.sugg}
           onSuggestionClick={(label) => send(label)}
           rawMsgs={rawMsgs}
@@ -413,6 +415,7 @@ export default function ChatPage() {
           newAlphabet={lang === "uz_new"}
         />
 
+        {!isEmpty && <MiniApps variant="strip" tk={tk} isDark={isDark} lang={lang} s={S} />}
         <Composer
           draft={draft}
           setDraft={setDraft}
