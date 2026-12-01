@@ -23,14 +23,14 @@
 /* O'ngdagi panel (MiniApps .dock) salomlashuv va chiplarni bosib qolmasin;
    ikkala tomondan bir xil — matn sahifa markazida qoladi */
 .withDock {
-  padding-left: 164px;
-  padding-right: 164px;
+  padding-left: 148px;
+  padding-right: 148px;
 }
 
 @media (min-width: 1500px) {
   .withDock {
-    padding-left: 308px;
-    padding-right: 308px;
+    padding-left: 274px;
+    padding-right: 274px;
   }
 }
 

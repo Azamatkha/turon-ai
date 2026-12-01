@@ -10,18 +10,18 @@
   bottom: 104px;
   right: 24px;
   z-index: 1;
-  width: 124px;
+  width: 108px;
   height: fit-content;
   max-height: calc(100% - 116px);
   margin: auto 0;
-  padding: 8px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
   scrollbar-width: none;
   border: 1px solid transparent;
-  border-radius: 22px;
+  border-radius: 18px;
   box-shadow: 0 14px 40px rgba(25, 48, 112, 0.12);
   backdrop-filter: var(--tu-glass-blur);
   -webkit-backdrop-filter: var(--tu-glass-blur);
@@ -41,8 +41,8 @@
 
 .dockTitle {
   display: none;
-  padding: 8px 10px 8px;
-  font-size: 13px;
+  padding: 6px 8px 5px;
+  font-size: 12.5px;
   font-weight: 650;
 }
 
@@ -51,10 +51,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 4px;
+  gap: 5px;
+  padding: 8px 3px;
   border: none;
-  border-radius: 15px;
+  border-radius: 12px;
   background: transparent;
   font: inherit;
   text-align: center;
@@ -67,13 +67,14 @@
 }
 
 .item .icon {
-  width: 42px;
-  height: 42px;
-  font-size: 22px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 19px;
 }
 
 .item .label {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -84,8 +85,8 @@
 
 /* Keng ekranda izoh ham sig'adi */
 .wide {
-  width: 268px;
-  padding: 10px;
+  width: 234px;
+  padding: 8px;
 }
 
 .wide .dockTitle {
@@ -94,23 +95,24 @@
 
 .wide .item {
   flex-direction: row;
-  gap: 12px;
-  padding: 9px 10px;
+  gap: 10px;
+  padding: 7px 8px;
   text-align: left;
 }
 
 .wide .item .label {
-  font-size: 14.5px;
+  font-size: 13.5px;
 }
 
 .wide .item .hint {
   display: block;
+  font-size: 12px;
 }
 
 .text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 

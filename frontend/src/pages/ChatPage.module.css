@@ -44,7 +44,7 @@
 
 /* Suhbatda panel xabarlarni bosib qolmasin: ixcham panel uchun joy */
 .bodyDock {
-  padding-right: 148px;
+  padding-right: 132px;
 }
 
 @media (min-width: 1850px) {
