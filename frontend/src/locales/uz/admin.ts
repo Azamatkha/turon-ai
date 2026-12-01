@@ -432,7 +432,7 @@ export const admin: AdminStrings = {
     "admin_comment": "Admin izohi",
     "reviewed": "Ko‘rib chiqildi",
   },
-  edoNav: "Tashkiliy tuzilma",
+  edoNav: "Tarkibiy tuzilma",
   edoHint: "EDO’dagi bo‘limlar va xodimlar daraxti. Har kuni 05:30 da avtomatik yangilanadi, bu yerda faqat ko‘rish mumkin.",
   edoRun: "Hozir sinx qilish",
   edoRunning: "Sinx qilinmoqda…",

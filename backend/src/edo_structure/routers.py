@@ -1,4 +1,4 @@
-"""EDO tashkiliy tuzilmasi — admin panel (faqat o'qish + sinxni boshlash).
+"""EDO tarkibiy tuzilmasi — admin panel (faqat o'qish + sinxni boshlash).
 
 GET  /v1/admin/edo-structure       -> tugunlar va oxirgi sinx holati
 POST /v1/admin/edo-structure/sync  -> sinxni navbatga qo'yadi (202)
@@ -35,7 +35,7 @@ async def get_edo_structure(
     ],
     use_case: Annotated[GetEdoStructureUseCase, Depends(get_edo_structure_use_case)],
 ) -> EdoStructureView:
-    """Tashkiliy tuzilma va oxirgi sinx holati."""
+    """Tarkibiy tuzilma va oxirgi sinx holati."""
     return await use_case.execute()
 
 

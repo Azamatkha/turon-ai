@@ -5,7 +5,7 @@ kalit so'z qo'yadi ("edo", "ip telefoniya"). Bu ma'lumot vektor bazadagi
 yuklangan xodimlar ro'yxatidan YANGIROQ — shuning uchun bot avval shu yerga
 qaraydi, topilmasa vektor bazaga o'tadi.
 
-Javobda: F.I.Sh., bo'lim, lavozim, IP va xodim o'zi kiritgan telefon.
+Javobda: F.I.Sh., bo'lim, lavozim va IP; IP yo'q bo'lsa — telefon.
 
 Oqim (SSE) yo'lida FastAPI dependency sessiyasi javob tugashidan oldin
 yopilishi mumkin, shuning uchun har so'rov o'zining qisqa sessiyasini ochadi.
@@ -14,8 +14,13 @@ yopilishi mumkin, shuning uchun har so'rov o'zining qisqa sessiyasini ochadi.
 import time
 from typing import Any
 
+from sqlalchemy import select
+
 from loggers import get_logger
 from src.core.database.session import async_session
+from src.core.utils.uzbek_script import to_latin
+from src.edo_structure.models import EdoDepartment, EdoEmployee
+from src.knowledge.colleagues import OrgStructure, OrgUnit
 from src.user.models import User
 from src.user.repositories import UserRepository
 
@@ -66,6 +71,65 @@ async def directory_users() -> list[dict[str, Any]]:
     records = [_to_record(u) for u in users]
     _users_cache = (now, records)
     return records
+
+
+# Tuzilma kuniga bir marta o'zgaradi (EDO sinxi) — kesh uzoqroq
+_STRUCTURE_TTL_SECONDS = 300.0
+_structure_cache: tuple[float, OrgStructure] | None = None
+
+
+async def org_structure() -> OrgStructure:
+    """EDO tarkibiy tuzilmasi (faqat faol bo'lim va xodimlar).
+
+    Raqamlar bu yerda YO'Q — faqat kim qaysi bo'limda (qara: colleagues.py).
+    Xato bo'lsa yoki sinx hali qilinmagan bo'lsa — bo'sh tuzilma."""
+    global _structure_cache
+    now = time.monotonic()
+    if _structure_cache and now - _structure_cache[0] < _STRUCTURE_TTL_SECONDS:
+        return _structure_cache[1]
+    try:
+        async with async_session() as session:
+            units = (
+                await session.scalars(
+                    select(EdoDepartment)
+                    .where(EdoDepartment.is_active.is_(True))
+                    .order_by(EdoDepartment.sort_order)
+                )
+            ).all()
+            people = (
+                await session.scalars(
+                    select(EdoEmployee)
+                    .where(EdoEmployee.is_active.is_(True))
+                    .order_by(EdoEmployee.department_id, EdoEmployee.sort_order)
+                )
+            ).all()
+    except Exception:  # noqa: BLE001
+        logger.exception("Tarkibiy tuzilmani o'qib bo'lmadi")
+        return OrgStructure()
+    by_id = {
+        u.edo_id: OrgUnit(u.edo_id, u.parent_id, u.name, u.level, u.path) for u in units
+    }
+    structure = OrgStructure(
+        units=by_id,
+        people=[
+            {
+                # Ism moslash lotincha ishlaydi
+                "fish": to_latin(p.full_name),
+                "department": by_id[p.department_id].name,
+                "division": "",
+                "position": p.position,
+                "ip": "",
+                "phone": "",
+                "edo_id": p.edo_id,
+                "edo_unit": p.department_id,
+                "edo_path": by_id[p.department_id].path,
+            }
+            for p in people
+            if p.department_id in by_id
+        ],
+    )
+    _structure_cache = (now, structure)
+    return structure
 
 
 async def users_with_keywords() -> list[tuple[list[str], dict[str, Any]]]:

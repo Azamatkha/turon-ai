@@ -1,4 +1,4 @@
-"""EDO tashkiliy tuzilmasini olish va bazaga yozish.
+"""EDO tarkibiy tuzilmasini olish va bazaga yozish.
 
 1) `fetch_tree` — EDO'dan butun daraxt (bazaga tegmaydi, --dry-run ham shu);
 2) `apply_tree` — bitta tranzaksiyada upsert + ko'rinmaganlarni nofaol qilish;

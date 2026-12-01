@@ -452,11 +452,11 @@ orqali: `GET/POST /v1/users`, `PATCH/DELETE /v1/users/{user_id}`.
 
 ---
 
-## EDO tashkiliy tuzilmasi
+## EDO tarkibiy tuzilmasi
 
 EDO'dagi bo'limlar daraxti `edo_departments`, ulardagi xodimlar (F.I.Sh. va lavozim)
 `edo_employees` jadvaliga sinxlanadi
-(`backend/src/edo_structure/`). Admin panelda — "Tashkiliy tuzilma" (faqat o'qish va
+(`backend/src/edo_structure/`). Admin panelda — "Tarkibiy tuzilma" (faqat o'qish va
 "Hozir sinx qilish").
 
 `backend/.env` ga (qiymatlar hech qachon git'ga tushmasin):

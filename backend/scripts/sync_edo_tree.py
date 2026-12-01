@@ -1,4 +1,4 @@
-"""EDO tashkiliy tuzilmasini bazaga sinxlash.
+"""EDO tarkibiy tuzilmasini bazaga sinxlash.
 
 Ishlatish (app konteyneri ichida):
 
@@ -76,7 +76,7 @@ async def main(dry_run: bool, force: bool) -> int:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="EDO tashkiliy tuzilmasini sinxlash")
+    parser = argparse.ArgumentParser(description="EDO tarkibiy tuzilmasini sinxlash")
     parser.add_argument("--dry-run", action="store_true", help="bazaga yozmaslik")
     parser.add_argument(
         "--force", action="store_true", help="tugunlar keskin kamaysa ham yozish"

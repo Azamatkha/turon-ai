@@ -398,11 +398,13 @@ def _collapse_same_person(emps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 _NO_VALUE = {"", "-", "—", "yo'q", "yoq", "нет"}
 
 
+def _has_value(value: Any) -> bool:
+    return str(value or "").strip().lower() not in _NO_VALUE
+
+
 def _has_contact(e: dict[str, Any]) -> bool:
     """Xodimning ichki raqami yoki telefoni bormi (ro'yxatda ko'rsatishga arziydimi)."""
-    return any(
-        str(e.get(k) or "").strip().lower() not in _NO_VALUE for k in ("ip", "phone")
-    )
+    return any(_has_value(e.get(k)) for k in ("ip", "phone"))
 
 
 def _ip_numbers(e: dict[str, Any]) -> list[str]:
@@ -433,18 +435,42 @@ def _display_name(fish: str) -> str:
     return " ".join(w[:1].upper() + w[1:].lower() for w in fish.split(" "))
 
 
+# "Ichki raqam (IP): 2204. Telefon: 90 123 45 67." — IP bor, telefon ortiqcha
+_IP_THEN_PHONE_RE = re.compile(
+    r"(Ichki raqam \(IP\):\s*\d[\d,\s]*\.?)\s*Telefon:[^.\n]*\.?"
+)
+
+
+def _hide_phones(
+    results: list[tuple[dict[str, Any], float]],
+) -> list[tuple[dict[str, Any], float]]:
+    """Modelga beriladigan bo'laklardan ichki raqami bor xodimning telefonini
+    olib tashlaydi (qoida: IP bo'lsa faqat IP, qara: _format_employee_line)."""
+    out = []
+    for p, score in results:
+        text = str(p.get("chunk_text", ""))
+        if "F.I.SH" in text and "Telefon:" in text:
+            p = {**p, "chunk_text": _IP_THEN_PHONE_RE.sub(r"\1", text)}
+        out.append((p, score))
+    return out
+
+
 def _format_employee_line(e: dict[str, Any], with_dept: bool = True) -> str:
-    """Bitta xodim — bir qator: F.I.SH, bo'lim, bo'linma, lavozim, IP, telefon."""
+    """Bitta xodim — bir qator: F.I.SH, bo'lim, bo'linma, lavozim, raqam.
+
+    Ichki raqam (IP) bo'lsa FAQAT u ko'rsatiladi, shaxsiy telefon emas.
+    Telefon — faqat IP yo'q bo'lganda."""
     parts: list[str] = [_display_name(str(e.get("fish", "")))]
     if with_dept:
         parts.append(str(e.get("department", "")).strip())
     parts.append(str(e.get("division", "")).strip())
     parts.append(str(e.get("position", "")).strip())
-    ip = str(e.get("ip", "")).strip()
-    parts.append(f"ichki raqam (IP): {ip}" if ip else "ichki raqam (IP): yo'q")
-    phone = str(e.get("phone", "")).strip()
-    if phone:
-        parts.append(f"telefon: {phone}")
+    if _has_value(e.get("ip")):
+        parts.append(f"ichki raqam (IP): {str(e['ip']).strip()}")
+    else:
+        parts.append("ichki raqam (IP): yo'q")
+        if _has_value(e.get("phone")):
+            parts.append(f"telefon: {str(e['phone']).strip()}")
     return ", ".join(p for p in parts if p)
 
 

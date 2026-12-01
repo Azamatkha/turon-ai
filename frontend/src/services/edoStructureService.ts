@@ -1,4 +1,4 @@
-// EDO tashkiliy tuzilmasi — /v1/admin/edo-structure (faqat o'qish + sinx)
+// EDO tarkibiy tuzilmasi — /v1/admin/edo-structure (faqat o'qish + sinx)
 
 import { apiFetch, readApiError } from "./authService";
 

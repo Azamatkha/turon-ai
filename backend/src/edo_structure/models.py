@@ -8,7 +8,7 @@ from src.core.database.mixins import TimestampMixin
 
 
 class EdoDepartment(Base, TimestampMixin):
-    """EDO'dagi tashkiliy tuzilma tuguni (boshqarma, departament, bo'lim).
+    """EDO'dagi tarkibiy tuzilma tuguni (boshqarma, departament, bo'lim).
 
     Faqat sinx (src/edo_structure/sync.py) yozadi, admin panel faqat o'qiydi.
     EDO'dan yo'qolgan tugun o'chirilmaydi — `is_active=false` bo'ladi.

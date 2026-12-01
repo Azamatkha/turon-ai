@@ -1,4 +1,4 @@
-"""EDO tashkiliy tuzilmasini sinxlash vazifasi (kunlik jadval + admin tugmasi)."""
+"""EDO tarkibiy tuzilmasini sinxlash vazifasi (kunlik jadval + admin tugmasi)."""
 
 from celery_tasks.main import (
     celery_app,  # noqa: F401

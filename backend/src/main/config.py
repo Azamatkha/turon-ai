@@ -326,7 +326,7 @@ class EdoLoginConfig(BaseModel):
 
 
 class EdoSyncConfig(BaseModel):
-    """EDO tashkiliy tuzilmasini olish (src/edo_structure). Sirlar faqat .env da.
+    """EDO tarkibiy tuzilmasini olish (src/edo_structure). Sirlar faqat .env da.
 
     Bo'sh bo'lsa — sinx o'chiq (jadval ham, tugma ham ishlamaydi)."""
 

@@ -46,6 +46,7 @@ from src.knowledge.answer_helpers import (
     _asks_for_advice,
     _asks_general_meaning,
     _asks_unknown_person,
+    _best_name_matches,
     _blind_employee_guess,
     _bot_reply,
     _branch_other_topic,
@@ -61,6 +62,8 @@ from src.knowledge.answer_helpers import (
     _guard_input,
     _has_contact,
     _has_employee_intent,
+    _has_non_employee_signal,
+    _hide_phones,
     _ip_lookup_numbers,
     _is_generic_employee_request,
     _is_meaningless_query,
@@ -77,6 +80,7 @@ from src.knowledge.answer_helpers import (
     _mentions_catalog_title,
     _merge_employee_sources,
     _merge_results,
+    _name_query_tokens,
     _narrow_by_title,
     _norm_apostrophes,
     _norm_for_match,
@@ -114,8 +118,13 @@ from src.knowledge.categories import (
     payload_categories,
     question_audience,
 )
+from src.knowledge.colleagues import edo_only_people, suggest_colleagues
 from src.knowledge.context import context_blocks, source_refs
-from src.knowledge.directory import directory_users, users_with_keywords
+from src.knowledge.directory import (
+    directory_users,
+    org_structure,
+    users_with_keywords,
+)
 from src.knowledge.ingest_usecases import (
     DeleteKnowledgeUseCase,
     GetKnowledgeDetailUseCase,
@@ -905,12 +914,29 @@ class AnswerQuestionUseCase:
         # faqat ular bilan moslik topilsagina qaraladi ("Akbar Mansurov raqami"
         # — "topilmadi" emas, uning raqami yo'qligi ko'rinsin).
         reachable = [p for p in people if _has_contact(p)]
+        # So'ralgan odam bor, lekin raqami yo'q — bo'limdoshlari taklif qilinadi
+        silent = await self._silent_people(q_lower, people, reachable)
+        if silent:
+            return "answer", await self._with_colleagues(silent[:60])
         matched, self._emp_note = _match_employees_ex(reachable, q_lower)
         if not matched:
             matched, self._emp_note = _match_employees_ex(people, q_lower)
         if matched and (joined := _join_file_unit(reachable, users, q_lower, matched)):
             matched, self._emp_note = joined
+        if not matched:
+            # Faqat EDO tuzilmasida bor xodim. Bunday ismlar ko'p, shuning uchun
+            # bitta so'zli moslik faqat savol aniq raqam/xodim haqida bo'lsa.
+            asked = _has_employee_intent(q_lower) or re.search(
+                r"\b(raqam|telefon|nomer)", q_lower
+            )
+            if asked:
+                found = _best_name_matches(
+                    await self._edo_only(people), _name_query_tokens(q_lower)
+                )[1]
+                if found:
+                    return "answer", await self._with_colleagues(found[:60])
         if matched:
+            matched = await self._with_colleagues(matched)
             # Javobni endi kod tuzadi (model emas), shuning uchun token cheklovi
             # yo'q — katta bo'lim ham to'liq chiqadi.
             return "answer", matched[:200]
@@ -924,6 +950,46 @@ class AnswerQuestionUseCase:
         if _has_employee_intent(q_lower) or _asks_unknown_person(people, q_lower):
             return "none", []
         return None
+
+    async def _edo_only(self, people: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return edo_only_people(people, await org_structure())
+
+    async def _silent_people(
+        self,
+        q_lower: str,
+        people: list[dict[str, Any]],
+        reachable: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Ismi HAM, familiyasi HAM mos, lekin raqami yo'q xodim(lar).
+
+        Raqami borlar orasida ikkala so'zi mos odam bo'lsa — bo'sh (o'sha javob
+        beriladi). Aks holda "Xamdamov Azamat" so'roviga raqami bor BOSHQA
+        Azamat chiqib, so'ralgan odam bazada yo'qdek ko'rinardi."""
+        toks = _name_query_tokens(q_lower)
+        if len(toks) < 2 or (
+            _has_non_employee_signal(q_lower) and not _has_employee_intent(q_lower)
+        ):
+            return []
+        if _best_name_matches(reachable, toks)[0][0] >= 2:
+            return []
+        silent = [p for p in people if not _has_contact(p)]
+        for group in (silent, await self._edo_only(people)):
+            hits, found = _best_name_matches(group, toks)
+            if hits[0] >= 2:
+                return found
+        return []
+
+    async def _with_colleagues(
+        self, emps: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Javob BITTA raqamsiz xodim bo'lsa — uning bo'limdoshlari (sarlavhasi
+        `_emp_note` da). Boshqa hollarda ro'yxat o'zgarmaydi."""
+        if len(emps) != 1 or _has_contact(emps[0]) or not self._emp_people:
+            return emps
+        shown, self._emp_note = suggest_colleagues(
+            emps[0], self._emp_people, await org_structure()
+        )
+        return shown
 
     async def _employee_followup(
         self, question: str, history: list[ChatTurn] | None
@@ -954,7 +1020,8 @@ class AnswerQuestionUseCase:
             return emps[:200]
         # Oldingi ro'yxatning sarlavhasi toraytirilgan javobga tegishli emas
         self._emp_note = None
-        return _refine_employee_list(emps, question)
+        picked = _refine_employee_list(emps, question)
+        return await self._with_colleagues(picked) if picked else picked
 
     REWRITE_MAX_TOKENS = 120
 
@@ -1221,9 +1288,11 @@ class AnswerQuestionUseCase:
             if ru_top >= self.MIN_SCORE and ru_top >= uz_top - self.RU_PREFER_MARGIN:
                 logger.info("Ruscha hujjatlardan javob (ru %.3f, uz %.3f)", ru_top, uz_top)
                 ru_lexical = await self._lexical_results(question, ru=True)
-                return penalize_expired(_merge_results(ru_results, ru_lexical)), ru_lexical
+                merged = _merge_results(ru_results, ru_lexical)
+                return _hide_phones(penalize_expired(merged)), ru_lexical
         # Muddati o'tgan hujjatlar yangilaridan keyin turadi (knowledge/validity.py)
-        return penalize_expired(_merge_results(uz_results, uz_lexical)), uz_lexical
+        merged = _merge_results(uz_results, uz_lexical)
+        return _hide_phones(penalize_expired(merged)), uz_lexical
 
     async def _lexical_results(
         self, query: str, ru: bool = False

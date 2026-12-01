@@ -1,4 +1,4 @@
-"""EDO tashkiliy tuzilmasi: parser, mijoz (soxta EDO bilan), sinx."""
+"""EDO tarkibiy tuzilmasi: parser, mijoz (soxta EDO bilan), sinx."""
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta

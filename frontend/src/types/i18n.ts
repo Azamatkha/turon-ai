@@ -731,7 +731,7 @@ export interface AdminStrings {
   // details maydon nomi -> matn
   auditFields: Record<string, string>;
   // Zaxira nusxalar
-  // EDO tashkiliy tuzilmasi
+  // EDO tarkibiy tuzilmasi
   edoNav: string;
   edoHint: string;
   edoRun: string;

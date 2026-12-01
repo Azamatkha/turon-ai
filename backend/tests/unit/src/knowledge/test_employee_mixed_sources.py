@@ -102,7 +102,8 @@ async def test_person_without_contact_still_found_by_name(monkeypatch: pytest.Mo
     uc = _use_case(monkeypatch)
     route = await uc._employee_route("Akbar Mansurov ichki raqami")
     assert route is not None and route[0] == "answer"
-    assert "Mansurov" in route[1][0]["fish"]
+    # Raqami yo'q: ism sarlavhada, ro'yxatda bo'limdoshlari
+    assert "Mansurov" in (uc._emp_note or "")
 
 
 def test_same_person_twice_in_file_becomes_one_line() -> None:

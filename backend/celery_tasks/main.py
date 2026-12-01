@@ -89,7 +89,7 @@ celery_app.conf.beat_schedule = {
         "task": "import_press_center",
         "schedule": crontab(minute=15, hour="5,13"),
     },
-    # EDO tashkiliy tuzilmasi — har kuni 05:30 Toshkent (00:30 UTC). EDO
+    # EDO tarkibiy tuzilmasi — har kuni 05:30 Toshkent (00:30 UTC). EDO
     # login'i .env da berilmagan bo'lsa vazifa hech narsa qilmaydi.
     "sync_edo_structure_daily": {
         "task": "sync_edo_structure",
