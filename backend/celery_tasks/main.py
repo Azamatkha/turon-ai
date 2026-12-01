@@ -34,6 +34,7 @@ celery_app.conf.update(
         "src.notifications.tasks",
         "src.backup.tasks",
         "src.evaluation.tasks",
+        "src.edo_structure.tasks",
     ],
     # Sinov stendi soatlab ishlaydi — o'z navbati va o'z worker'i bor
     # (infra/docker-compose.yml -> celery_eval_worker), asosiy worker'ni
@@ -87,6 +88,12 @@ celery_app.conf.beat_schedule = {
     "import_press_center_twice_daily": {
         "task": "import_press_center",
         "schedule": crontab(minute=15, hour="5,13"),
+    },
+    # EDO tashkiliy tuzilmasi — har kuni 05:30 Toshkent (00:30 UTC). EDO
+    # login'i .env da berilmagan bo'lsa vazifa hech narsa qilmaydi.
+    "sync_edo_structure_daily": {
+        "task": "sync_edo_structure",
+        "schedule": crontab(minute=30, hour=0),
     },
     "backup_qdrant_nightly": {
         "task": "backup_qdrant",

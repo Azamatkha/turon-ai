@@ -1,0 +1,188 @@
+/* EDO tashkiliy tuzilmasi — daraxt (faqat o'qish) */
+
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.in {
+  opacity: 1;
+  transform: none;
+}
+
+.toolbar,
+.filters,
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.facts {
+  gap: 8px 22px;
+  font-size: 14px;
+  color: var(--adm-text-muted);
+}
+
+.facts b {
+  color: var(--adm-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--adm-text-muted-2);
+}
+
+.runBtn {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--adm-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.runBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.error,
+.info {
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.error {
+  background: var(--adm-danger-bg);
+  border: 1px solid var(--adm-danger-border);
+  color: var(--adm-danger);
+}
+
+.info {
+  background: var(--adm-info-bg);
+  color: var(--adm-info);
+}
+
+.search {
+  flex: 1 1 260px;
+  padding: 9px 13px;
+  border: 1px solid var(--adm-border-2);
+  border-radius: 10px;
+  background: var(--adm-card);
+  color: var(--adm-text-body);
+  font: inherit;
+  font-size: 14px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--adm-text-body);
+  cursor: pointer;
+}
+
+.tree {
+  padding: 10px;
+  border: 1px solid var(--adm-border-2);
+  border-radius: 14px;
+  background: var(--adm-card);
+}
+
+.list {
+  margin: 0;
+  padding: 0 0 0 20px;
+  list-style: none;
+}
+
+.rootList {
+  padding-left: 0;
+}
+
+.node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--adm-text-body);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+button.node {
+  cursor: pointer;
+}
+
+button.node:hover {
+  background: var(--adm-hover);
+}
+
+.arrow {
+  flex: 0 0 14px;
+  color: var(--adm-text-muted);
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inactive {
+  color: var(--adm-text-muted);
+  text-decoration: line-through;
+}
+
+.count,
+.badge {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--adm-card-alt);
+  color: var(--adm-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--adm-text-muted-2);
+}
+
+@media (max-width: 560px) {
+  .list {
+    padding-left: 12px;
+  }
+
+  .rootList {
+    padding-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrap {
+    transition: none;
+  }
+}

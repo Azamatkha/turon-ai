@@ -17,6 +17,7 @@ import KnowledgeListView from "../components/admin/KnowledgeListView";
 import PdfUploadView from "../components/admin/PdfUploadView";
 import ApiDocsView from "../components/admin/ApiDocsView";
 import GuidesAdminView from "../components/admin/GuidesAdminView";
+import EdoStructureView from "../components/admin/EdoStructureView";
 import ReportsView from "../components/admin/ReportsView";
 import FaceIdLogsView from "../components/admin/FaceIdLogsView";
 import TelegramBotView from "../components/admin/TelegramBotView";
@@ -63,6 +64,7 @@ const VIEW_TO_PATH: Record<AdminView, string> = {
   knowledgeList: "knowledge",
   pdfUpload: "documents",
   guides: "edo-guides",
+  edoStructure: "edo-structure",
   apiDocs: "api-docs",
 };
 const PATH_TO_VIEW: Record<string, AdminView> = {
@@ -82,6 +84,7 @@ const PATH_TO_VIEW: Record<string, AdminView> = {
   knowledge: "knowledgeList",
   documents: "pdfUpload",
   "edo-guides": "guides",
+  "edo-structure": "edoStructure",
   "api-docs": "apiDocs",
 };
 
@@ -246,6 +249,7 @@ export default function AdminPage() {
   const onPdfUpload = view === "pdfUpload";
   const onApiDocs = view === "apiDocs";
   const onGuides = view === "guides";
+  const onEdoStructure = view === "edoStructure";
 
   const openAdd = () => {
     // Bo'lim MAJBURIY — bo'sh qoldirib bo'lmaydi. Modal ochilishida darrov
@@ -480,6 +484,7 @@ export default function AdminPage() {
           {onFaceIdLogs && <FaceIdLogsView mounted={mounted} t={t} />}
           {onTelegramBot && <TelegramBotView mounted={mounted} t={t} />}
           {onGuides && <GuidesAdminView mounted={mounted} t={t} />}
+          {onEdoStructure && <EdoStructureView mounted={mounted} t={t} />}
           {onApiDocs && <ApiDocsView />}
           {onUsers && (
             <>

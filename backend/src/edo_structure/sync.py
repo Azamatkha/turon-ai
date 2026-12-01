@@ -1,0 +1,219 @@
+"""EDO tashkiliy tuzilmasini olish va bazaga yozish.
+
+1) `fetch_tree` — EDO'dan butun daraxt (bazaga tegmaydi, --dry-run ham shu);
+2) `apply_tree` — bitta tranzaksiyada upsert + ko'rinmaganlarni nofaol qilish;
+3) `run_sync`   — ikkalasi, qulf va natijani Redis'ga yozish bilan.
+"""
+
+import asyncio
+from collections import deque
+from dataclasses import asdict, dataclass
+from datetime import datetime
+import json
+from typing import Any
+import uuid
+
+import httpx
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from loggers import get_logger
+from src.core.utils.datetime_utils import get_utc_now
+from src.edo_structure.client import EdoAuthError, EdoClient, EdoError
+from src.edo_structure.models import EdoDepartment
+from src.edo_structure.parser import EdoParseError, ParsedFragment
+from src.main.config import EdoSyncConfig, config
+
+logger = get_logger(__name__)
+
+RUNNING_KEY = "edo-structure:running"
+LAST_KEY = "edo-structure:last"
+# EDO parolni rad etsa — panel va jadval shuncha vaqt urinmaydi (akkaunt
+# bloklanmasin). Parol to'g'rilangach buyruq bilan ishga tushirilsa, ochiladi.
+AUTH_BLOCK_KEY = "edo-structure:auth-blocked"
+AUTH_BLOCK_SECONDS = 7 * 24 * 3600
+# Celery task_time_limit (1800 s) dan oldin o'zimiz to'xtaymiz — aks holda
+# worker majburan o'ldirilib, logout bajarilmay qolardi.
+MAX_RUN_SECONDS = 1500
+LOCK_SECONDS = 1800
+# Cheksiz aylanishdan himoya
+MAX_NODES = 5000
+MAX_DEPTH = 15
+# Oldingi faol tugunlarning shuncha ulushidan kami topilsa — sinx to'xtaydi
+# (EDO yarim sahifa bergan bo'lsa, butun tuzilma nofaol bo'lib qolmasin)
+MIN_KEEP_RATIO = 0.5
+
+
+@dataclass(slots=True)
+class TreeNode:
+    edo_id: str
+    parent_id: str | None
+    name: str
+    level: int
+    path: str
+    sort_order: int
+
+
+@dataclass(slots=True)
+class SyncReport:
+    found: int = 0
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    deactivated: int = 0
+
+
+async def crawl(client: EdoClient) -> list[TreeNode]:
+    """Daraxtni kengligi bo'yicha (BFS) aylanadi. Natijada ota har doim
+    boladan oldin turadi."""
+    nodes: dict[str, TreeNode] = {}
+    queue: deque[str] = deque()
+
+    def add(fragment: ParsedFragment, parent: TreeNode | None) -> None:
+        if fragment.unknown:
+            where = parent.path if parent else "ildiz"
+            raise EdoError(
+                f"EDO daraxtida {fragment.unknown} ta element tanilmadi ({where}) — "
+                "sahifa tuzilishi kutilganidan boshqa, hech narsa yozilmadi. "
+                f"Namuna: {fragment.unknown_sample}"
+            )
+        for item in fragment.nodes:
+            if item.edo_id in nodes:
+                continue  # ayni tugun qayta keldi (yoki sikl)
+            up = nodes.get(item.parent_id) if item.parent_id else None
+            up = up or parent
+            level = up.level + 1 if up else 0
+            if level > MAX_DEPTH or len(nodes) >= MAX_NODES:
+                raise EdoError("EDO daraxti kutilganidan katta — to'xtatildi")
+            nodes[item.edo_id] = TreeNode(
+                edo_id=item.edo_id,
+                parent_id=up.edo_id if up else None,
+                name=item.name,
+                level=level,
+                path=f"{up.path} / {item.name}" if up else item.name,
+                sort_order=len(nodes),
+            )
+            queue.append(item.edo_id)
+
+    add(await client.roots(), None)
+    visited = 0
+    while queue:
+        current = nodes[queue.popleft()]
+        add(await client.children(current.edo_id), current)
+        visited += 1
+        if visited % 25 == 0:
+            logger.info("[EDO] %d tugun o'qildi, %d ta topildi", visited, len(nodes))
+    return list(nodes.values())
+
+
+async def fetch_tree(settings: EdoSyncConfig | None = None) -> list[TreeNode]:
+    settings = settings or config.edo_sync
+    if not settings.configured:
+        raise EdoError(
+            "EDO sinxi sozlanmagan: .env da EDO_LOGIN va EDO_PASSWORD bo'lishi kerak"
+        )
+    async with httpx.AsyncClient(
+        timeout=settings.EDO_SYNC_TIMEOUT_SECONDS, follow_redirects=False
+    ) as http:
+        client = EdoClient(settings, http)
+        try:
+            async with asyncio.timeout(MAX_RUN_SECONDS):
+                await client.login()
+                return await crawl(client)
+        except TimeoutError:
+            raise EdoError("EDO daraxtini olish juda uzoq davom etdi") from None
+        except EdoParseError as exc:
+            raise EdoError(str(exc)) from exc
+        finally:
+            await client.logout()
+
+
+async def apply_tree(
+    session: AsyncSession, tree: list[TreeNode], now: datetime, force: bool = False
+) -> SyncReport:
+    """Upsert. COMMIT QILMAYDI — tranzaksiya chaqiruvchida."""
+    if not tree:
+        raise EdoError("EDO bo'sh daraxt qaytardi — hech narsa yozilmadi")
+    existing = {d.edo_id: d for d in (await session.scalars(select(EdoDepartment))).all()}
+    active_before = sum(1 for d in existing.values() if d.is_active)
+    if not force and len(tree) < active_before * MIN_KEEP_RATIO:
+        raise EdoError(
+            f"EDO {len(tree)} ta tugun berdi, bazada {active_before} ta faol bor — "
+            "keskin kamaygan, hech narsa yozilmadi"
+        )
+
+    report = SyncReport(found=len(tree))
+    for node in tree:
+        values: dict[str, Any] = {**asdict(node), "is_active": True}
+        row = existing.get(node.edo_id)
+        if row is None:
+            session.add(EdoDepartment(**values, synced_at=now))
+            # Ota boladan oldin yozilsin (jadval o'ziga FK bilan bog'langan)
+            await session.flush()
+            report.created += 1
+            continue
+        # Tartib raqami siljishi (yuqoriga tugun qo'shilsa) "yangilandi" emas
+        changed = any(
+            getattr(row, key) != value
+            for key, value in values.items()
+            if key != "sort_order"
+        )
+        for key, value in values.items():
+            setattr(row, key, value)
+        row.synced_at = now
+        if changed:
+            report.updated += 1
+        else:
+            report.unchanged += 1
+
+    seen = {node.edo_id for node in tree}
+    for row in existing.values():
+        if row.edo_id not in seen and row.is_active:
+            row.is_active = False
+            report.deactivated += 1
+    await session.flush()
+    return report
+
+
+async def run_sync(
+    session_factory: async_sessionmaker[AsyncSession],
+    redis: Redis,
+    *,
+    force: bool = False,
+    ignore_auth_block: bool = False,
+) -> SyncReport:
+    if not ignore_auth_block and await redis.exists(AUTH_BLOCK_KEY):
+        raise EdoError(
+            "EDO oldingi urinishda login/parolni rad etgan — .env ni to'g'rilab, "
+            "sinxni buyruq orqali ishga tushiring"
+        )
+    lock = uuid.uuid4().hex
+    if not await redis.set(RUNNING_KEY, lock, nx=True, ex=LOCK_SECONDS):
+        raise EdoError("Sinx hozir ishlayapti")
+
+    last: dict[str, Any] = {
+        "started_at": get_utc_now().isoformat(),
+        "ok": False,
+        "error": "Kutilmagan xato — server loglarini ko'ring",
+    }
+    try:
+        tree = await fetch_tree()
+        async with session_factory() as session, session.begin():
+            report = await apply_tree(session, tree, get_utc_now(), force=force)
+        last |= {"ok": True, "error": None, **asdict(report)}
+        await redis.delete(AUTH_BLOCK_KEY)
+        return report
+    except EdoError as exc:
+        last["error"] = str(exc)
+        if isinstance(exc, EdoAuthError):
+            await redis.set(AUTH_BLOCK_KEY, "1", ex=AUTH_BLOCK_SECONDS)
+        raise
+    finally:
+        last["finished_at"] = get_utc_now().isoformat()
+        try:
+            await redis.set(LAST_KEY, json.dumps(last, ensure_ascii=False))
+        finally:
+            # Faqat O'Z qulfimiz (muddati tugab, boshqasi olgan bo'lishi mumkin)
+            if await redis.get(RUNNING_KEY) == lock:
+                await redis.delete(RUNNING_KEY)

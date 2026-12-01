@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 logger = logging.getLogger(__name__)
 
@@ -325,6 +325,28 @@ class EdoLoginConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class EdoSyncConfig(BaseModel):
+    """EDO tashkiliy tuzilmasini olish (src/edo_structure). Sirlar faqat .env da.
+
+    Bo'sh bo'lsa — sinx o'chiq (jadval ham, tugma ham ishlamaydi)."""
+
+    EDO_BASE_URL: str = Field("https://edo.turonbank.uz", pattern=r"^https://[^/]+/?$")
+    EDO_LOGIN: str = ""
+    EDO_PASSWORD: SecretStr = SecretStr("")
+    # Tugun ochilganda chaqiriladigan GET manzil (2026-12-01 da EDO'da ko'rildi).
+    # EDO manzilni o'zgartirsa, .env orqali almashtiriladi.
+    EDO_TREE_NODE_PATH: str = Field(
+        "/departments/children/{id}", pattern=r"^/[^#]*\{id\}[^#]*$"
+    )
+    EDO_SYNC_TIMEOUT_SECONDS: float = Field(20.0, gt=0)
+
+    model_config = ConfigDict(extra="ignore")
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.EDO_LOGIN and self.EDO_PASSWORD.get_secret_value())
+
+
 class CertificateConfig(BaseModel):
     # mTLS proxy (Face-ID SDK) ishonadigan CA. Backend har register/login'da shu
     # CA bilan userga alohida, qisqa muddatli client p12 imzolaydi.
@@ -489,6 +511,7 @@ class Config(BaseModel):
     web_search: WebSearchConfig = WebSearchConfig()
     employee_api: EmployeeApiConfig = EmployeeApiConfig()
     edo_login: EdoLoginConfig = EdoLoginConfig()
+    edo_sync: EdoSyncConfig = EdoSyncConfig()
     certificate: CertificateConfig = CertificateConfig()
     turon_id: TuronIdConfig = TuronIdConfig()
     telegram_bot: TelegramBotConfig = TelegramBotConfig()
@@ -529,6 +552,7 @@ def get_settings() -> Config:
         web_search=WebSearchConfig(**merged_env),
         employee_api=EmployeeApiConfig(**merged_env),
         edo_login=EdoLoginConfig(**merged_env),
+        edo_sync=EdoSyncConfig(**merged_env),
         certificate=CertificateConfig(**merged_env),
         turon_id=TuronIdConfig(**merged_env),
         telegram_bot=TelegramBotConfig(**merged_env),

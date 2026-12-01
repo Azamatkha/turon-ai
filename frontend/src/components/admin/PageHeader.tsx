@@ -52,6 +52,7 @@ export default function PageHeader({ view, search, setSearch, onAddUser, isDark,
     knowledgeList: admin.knowledgeTitle,
     pdfUpload: admin.pdfNav,
     guides: admin.guidesNav,
+    edoStructure: admin.edoNav,
     apiDocs: "API hujjatlari",
   };
   // Navbar tugmalari chetidagi aylanuvchi nur (chat header bilan bir xil)

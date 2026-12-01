@@ -30,6 +30,8 @@ class AuditAction(StrEnum):
 
     BACKUP_RUN = "backup.run"
 
+    EDO_STRUCTURE_SYNC = "edo_structure.sync"
+
 
 # Jurnalga YOZILMAYDIGAN mayda amallar (admin so'rovi, 2026-11-20): turkum va
 # izoh qo'yish, turkumlar ro'yxatini tahrirlash, foydalanuvchini tahrirlash.

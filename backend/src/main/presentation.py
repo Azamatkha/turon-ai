@@ -40,6 +40,7 @@ from src.core.errors.handlers import (
     handle_validation_error,
 )
 from src.documents import routers as documents_routers
+from src.edo_structure import routers as edo_structure_routers
 from src.evaluation import routers as evaluation_routers
 from src.guides import routers as guide_routers
 from src.knowledge import routers as knowledge_routers
@@ -157,6 +158,11 @@ def include_routers(app: FastAPI) -> None:
     v1_router.include_router(guide_routers.router, prefix="/guides", tags=["EDO Guides"])
     v1_router.include_router(
         guide_routers.admin_router, prefix="/admin/guides", tags=["EDO Guides"]
+    )
+    v1_router.include_router(
+        edo_structure_routers.router,
+        prefix="/admin/edo-structure",
+        tags=["EDO structure"],
     )
     v1_router.include_router(
         telegram_bot_routers.router, prefix="/telegram-bot", tags=["Telegram bot"]

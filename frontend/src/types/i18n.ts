@@ -731,6 +731,21 @@ export interface AdminStrings {
   // details maydon nomi -> matn
   auditFields: Record<string, string>;
   // Zaxira nusxalar
+  // EDO tashkiliy tuzilmasi
+  edoNav: string;
+  edoHint: string;
+  edoRun: string;
+  edoRunning: string;
+  edoNotConfigured: string;
+  edoLoadError: string;
+  edoLastSync: string;
+  edoLastFailed: (date: string) => string;
+  edoActive: string;
+  edoInactive: string;
+  edoReport: (created: number, updated: number, deactivated: number) => string;
+  edoSearch: string;
+  edoShowInactive: string;
+  edoEmpty: string;
   backupNav: string;
   backupLoadError: string;
   backupEmpty: string;

@@ -122,6 +122,8 @@ Celery beat jadvali (`backend/celery_tasks/main.py`, vaqtlar UTC):
 | `scrape_exchange_rates` | har kuni **09:05–12:35 Toshkent**, har yarim soatda (04–07 UTC) | turonbank.uz kurslar sahifasini o'qiydi; kurs o'zgargan bo'lsa Qdrant'ga `title="Valyuta kurslari"` + strukturali `rates_json` bilan yozadi, o'zgarmagan bo'lsa hech narsa qilmaydi |
 | `cleanup_old_notifications` | har kuni 03:30 UTC | eskirgan bildirishnomalarni tozalaydi |
 
+| `sync_edo_structure` | har kuni **05:30 Toshkent** (00:30 UTC) | EDO'dan bo'limlar daraxtini `edo_departments` jadvaliga yozadi; `.env` da EDO login'i bo'lmasa ishlamaydi |
+
 **Valyuta kurslari** faqat shu vazifa orqali yangilanadi. Admin paneldan kurslar
 sahifasini havola sifatida qo'shish **kurs oynasini to'ldirmaydi** (u oddiy matn
 bo'lib yoziladi, `rates_json` bo'lmaydi) va keyinchalik botga eski kursni aytdiradi —
@@ -447,6 +449,38 @@ python -m scripts.reset_admin_password "YangiParol123!"
 **Foydalanuvchini o'chirish / rolini o'zgartirish / qo'lda tasdiqlash** — admin
 panelidagi "Foydalanuvchilar" sahifasidan (ro'yxat 10 tadan sahifalangan) yoki API
 orqali: `GET/POST /v1/users`, `PATCH/DELETE /v1/users/{user_id}`.
+
+---
+
+## EDO tashkiliy tuzilmasi
+
+EDO'dagi bo'limlar daraxti (xodimlarsiz) `edo_departments` jadvaliga sinxlanadi
+(`backend/src/edo_structure/`). Admin panelda — "Tashkiliy tuzilma" (faqat o'qish va
+"Hozir sinx qilish").
+
+`backend/.env` ga (qiymatlar hech qachon git'ga tushmasin):
+
+| O'zgaruvchi | Nima |
+|---|---|
+| `EDO_LOGIN`, `EDO_PASSWORD` | EDO akkaunti (faqat o'qish huquqli alohida akkaunt ma'qul) |
+| `EDO_TREE_NODE_PATH` | ixtiyoriy, standart `/departments/children/{id}` — EDO manzilni o'zgartirsa |
+| `EDO_BASE_URL` | ixtiyoriy, standart `https://edo.turonbank.uz` |
+
+`make migrate` dan keyin, app konteyneri ichida (`make shell`) — avval sinov, so'ng yozish:
+
+```bash
+python -m scripts.sync_edo_tree --dry-run
+```
+
+```bash
+python -m scripts.sync_edo_tree
+```
+
+- Yozish bitta tranzaksiyada; EDO'dan yo'qolgan bo'lim o'chirilmaydi, `is_active=false` bo'ladi.
+- Tugunlar soni yarmidan ko'p kamaysa yozilmaydi (`--force` bilan yoziladi).
+- EDO parolni rad etsa, jadval va tugma 7 kun urinmaydi (akkaunt bloklanmasin). `.env`
+  to'g'rilangach (konteynerlar qayta yaratiladi) yuqoridagi buyruq bir marta muvaffaqiyatli
+  bajarilsa, blok ochiladi.
 
 ---
 
