@@ -50,7 +50,6 @@ export interface LoginStrings {
 
 export interface ChatStrings {
   newChat: string;
-  sub: string;
   placeholder: string;
   disclaimer: string;
   sugg: string[];

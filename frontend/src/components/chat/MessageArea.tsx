@@ -92,9 +92,9 @@ interface MessageAreaProps {
   isEmpty: boolean;
   hasMessages: boolean;
   greeting: string;
-  sub: string;
-  // Bo'sh holatda salomlashuv ostidagi yordamchi kartalari
+  // Bo'sh holatdagi yordamchilar: salomlashuv ostida (kartalar) yoki o'ng chetda (panel)
   tools?: ReactNode;
+  dock?: ReactNode;
   suggestions: readonly string[];
   onSuggestionClick: (label: string) => void;
   rawMsgs: Msg[];
@@ -115,7 +115,7 @@ interface MessageAreaProps {
 type Vote = "up" | "down";
 
 export default function MessageArea({
-  scrollRef, isEmpty, hasMessages, greeting, sub, tools, suggestions, onSuggestionClick, rawMsgs, thinking, generating, liveSteps, onRegenerate, onEditResend, tk, isDark, s, onVote, newAlphabet = false,
+  scrollRef, isEmpty, hasMessages, greeting, tools, dock, suggestions, onSuggestionClick, rawMsgs, thinking, generating, liveSteps, onRegenerate, onEditResend, tk, isDark, s, onVote, newAlphabet = false,
 }: MessageAreaProps) {
   const accent = isDark ? PRIMARY_ON_DARK : ACCENT;
   // Backend javobni amaldagi lotinda yozadi (kesh, tekshiruv, jurnal shu
@@ -203,10 +203,10 @@ export default function MessageArea({
       aria-relevant="additions text"
       aria-label={s.messagesRegion}
     >
+      {isEmpty && dock}
       {isEmpty && (
-        <div className={styles.emptyState}>
+        <div className={dock ? `${styles.emptyState} ${styles.withDock}` : styles.emptyState}>
           <div className={styles.greeting} style={{ color: tk.strong, whiteSpace: "pre-line" }}>{greeting}</div>
-          <div className={styles.subtext} style={{ color: tk.muted }}>{sub}</div>
           {tools}
           <div className={styles.suggestions}>
             {suggestions.map((label, idx) => {

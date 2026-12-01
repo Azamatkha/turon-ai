@@ -37,6 +37,8 @@ export default function ChatPage() {
   // sukut bo'yicha YOPIQ turadi — aks holda telefonda birinchi ko'rinadigan
   // narsa chat emas, suhbatlar ro'yxati bo'lardi.
   const isNarrow = useMediaQuery("(max-width: 900px)");
+  // Yordamchilar paneliga o'ngda joy bor (aks holda ular markazda kartalar bo'ladi)
+  const hasDock = useMediaQuery("(min-width: 1200px)");
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 900px)").matches);
   const [search, setSearch] = useState("");
   // Hujjat tahlilchisi: fayl xatosi va drag&drop holati
@@ -398,8 +400,8 @@ export default function ChatPage() {
           isEmpty={isEmpty}
           hasMessages={hasMessages}
           greeting={T.greeting(userName)}
-          sub={T.sub}
-          tools={<MiniApps variant="cards" tk={tk} isDark={isDark} lang={lang} s={S} />}
+          tools={!hasDock && <MiniApps variant="cards" tk={tk} isDark={isDark} lang={lang} s={S} />}
+          dock={hasDock && <MiniApps variant="dock" tk={tk} isDark={isDark} lang={lang} s={S} />}
           suggestions={T.sugg}
           onSuggestionClick={(label) => send(label)}
           rawMsgs={rawMsgs}

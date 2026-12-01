@@ -20,6 +20,20 @@
   padding: 32px 20px;
 }
 
+/* O'ngdagi panel (MiniApps .dock) salomlashuv va chiplarni bosib qolmasin;
+   ikkala tomondan bir xil — matn sahifa markazida qoladi */
+.withDock {
+  padding-left: 164px;
+  padding-right: 164px;
+}
+
+@media (min-width: 1500px) {
+  .withDock {
+    padding-left: 308px;
+    padding-right: 308px;
+  }
+}
+
 .suggestions {
   display: flex;
   flex-wrap: wrap;
@@ -542,13 +556,7 @@
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.4px;
-  margin-bottom: 8px;
-}
-
-.subtext {
-  font-size: 16px;
-  max-width: 420px;
-  margin-bottom: 30px;
+  margin-bottom: 26px;
 }
 
 /* =====================
@@ -651,21 +659,13 @@
   .suggestionChip {
     width: 100%;
   }
-
-  .subtext {
-    margin-bottom: 22px;
-  }
 }
 
-/* Salomlashuv va izoh — ekran kengligiga qarab silliq o'zgaradi
+/* Salomlashuv — ekran kengligiga qarab silliq o'zgaradi
    (breakpoint'da "sakramaydi") */
 .greeting {
   font-size: clamp(1.25rem, 0.95rem + 1.6vw, 1.6875rem);
   line-height: 1.25;
-}
-
-.subtext {
-  font-size: clamp(0.875rem, 0.82rem + 0.28vw, 0.9375rem);
 }
 
 /* --- Glassmorphism -------------------------------------------------

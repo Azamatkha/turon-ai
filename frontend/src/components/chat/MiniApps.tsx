@@ -41,8 +41,9 @@ function miniApps(s: ChatStaticStrings): MiniApp[] {
 }
 
 interface MiniAppsProps {
-  /** "cards" — bo'sh sahifa markazida, "strip" — suhbatda yozish joyi ustida */
-  variant: "cards" | "strip";
+  /** Bo'sh sahifada: "dock" — o'ng chetda suzuvchi panel, "cards" — panelga joy
+   *  yo'q tor ekranda markazda. "strip" — suhbatda yozish joyi ustida. */
+  variant: "dock" | "cards" | "strip";
   tk: ThemeTokens;
   isDark: boolean;
   lang: Lang;
@@ -54,25 +55,39 @@ export default function MiniApps({ variant, tk, isDark, lang, s }: MiniAppsProps
   const [openId, setOpenId] = useState<MiniAppId | null>(null);
   const close = () => setOpenId(null);
   const modal = { tk, isDark, s, onClose: close };
-  const cards = variant === "cards";
+  const itemClass = { dock: styles.item, cards: styles.card, strip: styles.pill }[variant];
+  // Panelda fon umumiy — har tugmaga alohida chegara va soya kerak emas
+  const itemStyle =
+    variant === "dock"
+      ? { color: tk.strong }
+      : { background: tk.card, borderColor: tk.cardBorder, color: tk.strong, boxShadow: tk.chipShadow };
 
   return (
     <>
-      <nav className={cards ? styles.cards : styles.strip} aria-label={s.miniApps}>
+      <nav
+        className={styles[variant]}
+        style={variant === "dock" ? { background: tk.card, borderColor: tk.cardBorder } : undefined}
+        aria-label={s.miniApps}
+      >
+        {variant === "dock" && <div className={styles.dockTitle} style={{ color: tk.muted }}>{s.miniApps}</div>}
         {miniApps(s).map((app) => (
           <button
             key={app.id}
             type="button"
-            className={cards ? styles.card : styles.pill}
-            style={{ background: tk.card, borderColor: tk.cardBorder, color: tk.strong, boxShadow: tk.chipShadow }}
+            className={itemClass}
+            style={itemStyle}
             aria-haspopup="dialog"
             onClick={() => setOpenId(app.id)}
           >
             <span className={styles.icon} style={{ color: isDark ? PRIMARY_ON_DARK : ACCENT }} aria-hidden="true">
               {app.icon}
             </span>
-            <span className={styles.label}>{app.label}</span>
-            {cards && app.hint && <span className={styles.hint} style={{ color: tk.muted }}>{app.hint}</span>}
+            <span className={styles.text}>
+              <span className={styles.label}>{app.label}</span>
+              {variant !== "strip" && app.hint && (
+                <span className={styles.hint} style={{ color: tk.muted }}>{app.hint}</span>
+              )}
+            </span>
           </button>
         ))}
       </nav>

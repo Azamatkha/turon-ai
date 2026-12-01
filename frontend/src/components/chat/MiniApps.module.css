@@ -1,12 +1,126 @@
-/* Qo'shimcha yordamchilar: bo'sh sahifada kartalar, suhbatda ixcham qator.
+/* Qo'shimcha yordamchilar: bo'sh sahifada o'ngdagi panel (tor ekranda kartalar),
+   suhbatda ixcham qator.
    Ranglar (tk) komponentdan inline keladi — bu yerda faqat tuzilma. */
+
+/* --- O'ngdagi suzuvchi panel: to'liq balandlikda emas, o'rtada --- */
+.dock {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 24px;
+  z-index: 1;
+  width: 124px;
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  margin: auto 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  box-shadow: 0 14px 40px rgba(25, 48, 112, 0.12);
+  backdrop-filter: var(--tu-glass-blur);
+  -webkit-backdrop-filter: var(--tu-glass-blur);
+  animation: dockIn 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+.dock::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes dockIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+.dockTitle {
+  display: none;
+  padding: 8px 10px 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.item {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border: none;
+  border-radius: 15px;
+  background: transparent;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.item:hover {
+  background: rgba(90, 120, 224, 0.1);
+}
+
+.item .icon {
+  width: 42px;
+  height: 42px;
+  font-size: 22px;
+}
+
+.item .label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.item .hint {
+  display: none;
+}
+
+/* Keng ekranda izoh ham sig'adi */
+@media (min-width: 1500px) {
+  .dock {
+    width: 268px;
+    padding: 10px;
+  }
+
+  .dockTitle {
+    display: block;
+  }
+
+  .item {
+    flex-direction: row;
+    gap: 12px;
+    padding: 9px 10px;
+    text-align: left;
+  }
+
+  .item .label {
+    font-size: 14.5px;
+  }
+
+  .item .hint {
+    display: block;
+  }
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   width: 100%;
-  max-width: 860px;
+  max-width: 620px;
   margin-bottom: 22px;
 }
 
@@ -60,6 +174,7 @@
 }
 
 .card:hover .icon,
+.item:hover .icon,
 .pill:hover .icon {
   background: linear-gradient(140deg, #4059be, #193070);
   color: #fff !important;
@@ -81,8 +196,8 @@
   flex: 0 0 auto;
   display: flex;
   gap: 8px;
-  width: calc(100% - 44px);
-  max-width: min(960px, 86%);
+  /* Composer: .wrap (yonlari 22px) ichida .inner min(960px, 86%) */
+  width: min(960px, calc((100% - 44px) * 0.86));
   margin: 0 auto;
   padding: 6px 0 0;
   overflow-x: auto;
@@ -93,10 +208,12 @@
   display: none;
 }
 
+/* Beshtasi birga yozish maydoni kengligini to'ldiradi; sig'masa — suriladi */
 .pill {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 5px 12px 5px 6px;
   border-radius: 11px;
@@ -112,13 +229,8 @@
 }
 
 @media (max-width: 900px) {
-  .cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .strip {
     width: 100%;
-    max-width: 100%;
     padding: 6px 16px 0;
   }
 }
@@ -140,7 +252,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock {
+    animation: none;
+  }
+
   .card,
+  .item,
   .pill,
   .icon {
     transition: none;
