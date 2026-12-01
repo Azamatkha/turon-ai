@@ -29,6 +29,10 @@ import type { Msg, ThemeTokens } from "../../types/chat";
 import type { ChatStaticStrings } from "../../types/i18n";
 import styles from "./ChatHeader.module.css";
 
+// Excel hisobot hozircha foydalanuvchiga ko'rsatilmaydi (kodi va endpointi
+// joyida). Qaytarish uchun shu qiymatni true qilish yetarli.
+const SHEET_REPORT_ENABLED: boolean = false;
+
 interface ChatHeaderProps {
   title: string;
   lang: Lang;
@@ -65,7 +69,9 @@ export default function ChatHeader({
     { id: "rates", label: s.rates, icon: <MdCurrencyExchange size={22} />, onOpen: () => setRatesOpen(true) },
     { id: "calculator", label: s.calculator, icon: <FaCalculator size={19} />, onOpen: () => setCalcOpen(true) },
     { id: "converter", label: s.convTitle, icon: <MdPictureAsPdf size={22} />, onOpen: () => setConvOpen(true) },
-    { id: "sheet-report", label: s.srTitle, icon: <MdInsights size={22} />, onOpen: () => setSheetOpen(true) },
+    ...(SHEET_REPORT_ENABLED
+      ? [{ id: "sheet-report", label: s.srTitle, icon: <MdInsights size={22} />, onOpen: () => setSheetOpen(true) }]
+      : []),
     { id: "directory", label: s.dirTitle, icon: <MdDialpad size={22} />, onOpen: () => setDirOpen(true) },
     { id: "edo-guides", label: s.guidesTitle, icon: <MdOndemandVideo size={22} />, onOpen: () => setGuidesOpen(true) },
   ];
