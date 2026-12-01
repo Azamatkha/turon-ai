@@ -164,6 +164,35 @@ button.node:hover {
   font-weight: 600;
 }
 
+.people {
+  flex: 0 0 auto;
+  color: var(--adm-text-muted);
+  font-size: 12px;
+}
+
+/* Xodim: strelka o'rni bo'sh — nomi bo'lim nomi bilan bir chiziqda */
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 5px 10px 5px 32px;
+  font-size: 14px;
+  color: var(--adm-text-body);
+}
+
+.personName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.position {
+  color: var(--adm-text-muted-2);
+  font-size: 13px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
 .empty {
   padding: 32px 16px;
   text-align: center;

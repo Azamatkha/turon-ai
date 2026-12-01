@@ -35,3 +35,27 @@ class EdoDepartment(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Oxirgi marta EDO'da ko'rilgan vaqt
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EdoEmployee(Base, TimestampMixin):
+    """EDO tuzilmasidagi xodimning bitta bo'limdagi o'rni.
+
+    Bitta xodim bir necha bo'limda ko'rinishi mumkin, shuning uchun kalit —
+    (bo'lim, xodim). Boshqa bo'limga o'tsa: eski qator nofaol, yangisi qo'shiladi.
+    """
+
+    __tablename__ = "edo_employees"
+
+    department_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("edo_departments.edo_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # EDO'dagi foydalanuvchi id'si (`to_users[]` qiymati)
+    edo_id: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(300))
+    # EDO'da ko'rsatilmagan bo'lsa — bo'sh satr
+    position: Mapped[str] = mapped_column(String(500), default="")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

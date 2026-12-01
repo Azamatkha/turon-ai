@@ -1,7 +1,7 @@
 """EDO tashkiliy tuzilmasi: parser, mijoz (soxta EDO bilan), sinx."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 import logging
 from typing import Any
@@ -13,7 +13,7 @@ import pytest
 
 from src.edo_structure import sync as sync_module
 from src.edo_structure.client import EdoAuthError, EdoClient, EdoError
-from src.edo_structure.models import EdoDepartment
+from src.edo_structure.models import EdoDepartment, EdoEmployee
 from src.edo_structure.parser import (
     EdoParseError,
     csrf_token,
@@ -24,9 +24,11 @@ from src.edo_structure.sync import (
     AUTH_BLOCK_KEY,
     LAST_KEY,
     RUNNING_KEY,
+    TreeEmployee,
     TreeNode,
     apply_tree,
     crawl,
+    recently_synced,
     run_sync,
 )
 from src.main.config import EdoSyncConfig
@@ -125,14 +127,46 @@ def test_parse_root_only_tree_nodes() -> None:
     assert [(n.edo_id, n.name) for n in nodes] == [("1", "Kengash a'zolar"), ("2", "Bosh bank")]
 
 
-def test_fragment_skips_employees_and_keeps_nesting() -> None:
+def test_fragment_keeps_nesting() -> None:
     result = parse_fragment(CHILDREN["3"])
     assert [(n.edo_id, n.name, n.parent_id) for n in result.nodes] == [
         ("4", "SI boshqarmasi", None),
         ("5", "SI bo'limi", "4"),
     ]
     assert result.unknown == 0
-    assert "Aliyev" not in str(result)
+    assert [(e.edo_id, e.department_id) for e in result.employees] == [("77", None)]
+
+
+def test_employees_from_real_response() -> None:
+    """EDO'ning haqiqiy javob qolipi (ismlar o'ylab topilgan)."""
+    result = parse_fragment(
+        """<ul>\r\n <li>\r\n <label class="fish">
+        <input type="checkbox" name="to_users[]" value="196">\r\n Aliyev  Vali G\u2018ani o\u2018g\u2018li
+        <span class="position" title="Departament direktori">Departament dir...</span>
+        </label></li>
+        <li><label class="fish"><input type="checkbox" name="to_users[]" value="7"> Karimova Nodira
+        <span class="position" title=""></span></label></li>
+        <li><label><input type="checkbox"> Hammasini tanlash</label></li>
+        </ul>
+        <li class="department-node" data-id="7619"><span class="toggle"><i class="fa"></i></span>
+        <span class="bank-icon dept-name"><i class="fa fa-folder-open"></i></span>
+        <strong class="dept-name" title="X">IT boshqarmasi</strong>
+        <ul class="children" id="children-7619"></ul></li><style>.x {color: red}</style>"""
+    )
+    assert [(e.edo_id, e.full_name, e.position) for e in result.employees] == [
+        ("196", "Aliyev Vali G\u2018ani o\u2018g\u2018li", "Departament direktori"),
+        ("7", "Karimova Nodira", ""),
+    ]
+    assert [(n.edo_id, n.name) for n in result.nodes] == [("7619", "IT boshqarmasi")]
+    assert (result.skipped, result.unknown) == (1, 0)
+
+
+def test_nested_employee_belongs_to_inner_department() -> None:
+    result = parse_fragment(
+        f'<li class="department-node" data-id="5">Bo\'lim<ul>{EMPLOYEE}</ul></li>'
+    )
+    assert result.nodes[0].name == "Bo'lim"
+    assert [(e.edo_id, e.department_id) for e in result.employees] == [("77", "5")]
 
 
 def test_unknown_expandable_item_is_reported() -> None:
@@ -167,6 +201,10 @@ async def test_full_tree_and_logout(edo: FakeEdo) -> None:
         ("4", "3", 2),
         ("5", "4", 3),
     ]
+    # Bitta xodim uch bo'limda — har birida bir martadan
+    assert {n.edo_id: n.employees for n in tree if n.employees} == {
+        i: [TreeEmployee("77", "Aliyev Vali", "Direktor")] for i in ("1", "2", "3")
+    }
     assert tree[-1].path == "Bosh bank / IT departamenti / SI boshqarmasi / SI bo'limi"
     assert edo.login_bodies == [
         {"_token": ["tok-1"], "username": ["robot"], "password": [PASSWORD]}
@@ -295,22 +333,27 @@ def test_node_path_must_have_placeholder() -> None:
 
 # --- Bazaga yozish -----------------------------------------------------------
 class _Rows:
-    def __init__(self, rows: list[EdoDepartment]) -> None:
+    def __init__(self, rows: list[Any]) -> None:
         self._rows = rows
 
-    def all(self) -> list[EdoDepartment]:
+    def all(self) -> list[Any]:
         return list(self._rows)
 
 
 class FakeSession:
     def __init__(self, rows: list[EdoDepartment] | None = None) -> None:
         self.rows = rows or []
+        self.people: list[EdoEmployee] = []
 
-    async def scalars(self, _: Any) -> _Rows:
-        return _Rows(self.rows)
+    async def scalars(self, stmt: Any) -> _Rows:
+        entity = stmt.column_descriptions[0]["entity"]
+        return _Rows(self.people if entity is EdoEmployee else self.rows)
 
-    def add(self, row: EdoDepartment) -> None:
-        self.rows.append(row)
+    def add(self, row: EdoDepartment | EdoEmployee) -> None:
+        if isinstance(row, EdoEmployee):
+            self.people.append(row)
+        else:
+            self.rows.append(row)
 
     async def flush(self) -> None:
         return None
@@ -355,6 +398,45 @@ async def test_apply_refuses_empty_or_shrunk_tree() -> None:
     assert all(r.is_active for r in session.rows)
     report = await apply_tree(session, [_node("1", "N1")], LATER, force=True)
     assert report.deactivated == 9
+
+
+def _staffed(**staff: list[TreeEmployee]) -> list[TreeNode]:
+    nodes = [_node("a", "A"), _node("b", "B", 1)]
+    for node in nodes:
+        node.employees = staff.get(node.edo_id, [])
+    return nodes
+
+
+async def test_apply_employees() -> None:
+    session: Any = FakeSession()
+    vali = TreeEmployee("1", "Aliyev Vali", "Mutaxassis")
+    nodira = TreeEmployee("2", "Karimova Nodira", "")
+    report = await apply_tree(session, _staffed(a=[vali, nodira], b=[vali]), NOW)
+    assert (report.employees_found, report.employees_created) == (3, 3)
+
+    # Vali b dan ketdi, a da lavozimi o'zgardi; tartib siljishi — o'zgarish emas
+    boss = TreeEmployee("1", "Aliyev Vali", "Direktor")
+    report = await apply_tree(session, _staffed(a=[nodira, boss]), LATER)
+    assert (
+        report.employees_created,
+        report.employees_updated,
+        report.employees_deactivated,
+    ) == (0, 1, 1)
+    rows = {(p.department_id, p.edo_id): p for p in session.people}
+    assert len(session.people) == 3
+    assert rows["a", "1"].position == "Direktor" and rows["a", "1"].sort_order == 1
+    assert not rows["b", "1"].is_active and rows["b", "1"].synced_at == NOW
+
+
+async def test_apply_refuses_shrunk_employees() -> None:
+    session: Any = FakeSession()
+    people = [TreeEmployee(str(i), f"X{i}", "") for i in range(10)]
+    await apply_tree(session, _staffed(a=people), NOW)
+    with pytest.raises(EdoError, match="xodim berdi"):
+        await apply_tree(session, _staffed(a=people[:1]), LATER)
+    assert all(p.is_active for p in session.people)
+    report = await apply_tree(session, _staffed(a=people[:1]), LATER, force=True)
+    assert report.employees_deactivated == 9
 
 
 class FakeRedis:
@@ -405,3 +487,23 @@ async def test_run_sync_single_at_a_time() -> None:
     with pytest.raises(EdoError, match="hozir ishlayapti"):
         await run_sync(factory, redis)
     assert redis.data[RUNNING_KEY] == "boshqa"
+
+
+# --- Takror ishga tushmaslik -------------------------------------------------
+@pytest.mark.parametrize(
+    ("ok", "minutes", "expected"),
+    [(True, 1, True), (True, 11, False), (False, 1, False)],
+)
+async def test_recently_synced(ok: bool, minutes: int, expected: bool) -> None:
+    redis: Any = FakeRedis()
+    assert not await recently_synced(redis)
+    finished = datetime.now(UTC) - timedelta(minutes=minutes)
+    redis.data[LAST_KEY] = json.dumps({"ok": ok, "finished_at": finished.isoformat()})
+    assert await recently_synced(redis) is expected
+
+
+def test_task_acked_before_run() -> None:
+    """Uzoq sinx paytida RabbitMQ xabarni qayta yetkazmasin."""
+    from src.edo_structure.tasks import sync_edo_structure
+
+    assert sync_edo_structure.acks_late is False  # type: ignore[attr-defined]

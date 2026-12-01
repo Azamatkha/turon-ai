@@ -15,6 +15,16 @@ class EdoDepartmentView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class EdoEmployeeView(BaseModel):
+    edo_id: str
+    department_id: str
+    full_name: str
+    position: str
+    is_active: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class EdoSyncResultView(BaseModel):
     """Oxirgi urinish natijasi (muvaffaqiyatli yoki xato)."""
 
@@ -27,6 +37,10 @@ class EdoSyncResultView(BaseModel):
     updated: int = 0
     unchanged: int = 0
     deactivated: int = 0
+    employees_found: int = 0
+    employees_created: int = 0
+    employees_updated: int = 0
+    employees_deactivated: int = 0
 
 
 class EdoStructureView(BaseModel):
@@ -38,3 +52,5 @@ class EdoStructureView(BaseModel):
     last: EdoSyncResultView | None
     # EDO ko'rinishidagi tartibda, tekis ro'yxat — daraxt parent_id bo'yicha
     items: list[EdoDepartmentView]
+    # Bo'lim ichida EDO tartibida — bo'limga department_id bo'yicha
+    employees: list[EdoEmployeeView]

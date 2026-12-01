@@ -9,13 +9,17 @@ from loggers import get_logger
 from src.core.redis.core import create_redis_client
 from src.core.utils.coroutine_runner import execute_coroutine_sync
 from src.edo_structure.client import EdoError
-from src.edo_structure.sync import run_sync
+from src.edo_structure.sync import recently_synced, run_sync
 from src.main.config import config
 
 logger = get_logger(__name__)
 
 
-@typed_shared_task(name="sync_edo_structure")
+# acks_late=False — umumiy sozlamadan (True) farqli. Worker `solo` pool'da:
+# uzoq vazifa paytida RabbitMQ heartbeat yuborilmaydi, ulanish uzilib,
+# tasdiqlanmagan xabar QAYTA yetkaziladi va sinx tugagach boshidan boshlanardi.
+# Worker yarmida o'chsa, vazifa yo'qoladi — ertangi jadval yoki tugma bajaradi.
+@typed_shared_task(name="sync_edo_structure", acks_late=False)
 def sync_edo_structure() -> str:
     if not config.edo_sync.configured:
         return "not configured"
@@ -25,6 +29,9 @@ def sync_edo_structure() -> str:
 async def _sync() -> str:
     redis = create_redis_client(config.redis.dsn)
     try:
+        if await recently_synced(redis):
+            logger.info("[EDO] Yaqinda sinx qilingan — o'tkazib yuborildi")
+            return "recently synced"
         report = await run_sync(local_async_session, redis)
         logger.info("[EDO] Sinx tugadi: %s", report)
         return str(report)

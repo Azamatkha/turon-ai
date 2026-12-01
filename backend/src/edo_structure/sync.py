@@ -7,8 +7,8 @@
 
 import asyncio
 from collections import deque
-from dataclasses import asdict, dataclass
-from datetime import datetime
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta
 import json
 from typing import Any
 import uuid
@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from loggers import get_logger
 from src.core.utils.datetime_utils import get_utc_now
 from src.edo_structure.client import EdoAuthError, EdoClient, EdoError
-from src.edo_structure.models import EdoDepartment
+from src.edo_structure.models import EdoDepartment, EdoEmployee
 from src.edo_structure.parser import EdoParseError, ParsedFragment
 from src.main.config import EdoSyncConfig, config
 
@@ -37,12 +37,22 @@ AUTH_BLOCK_SECONDS = 7 * 24 * 3600
 # worker majburan o'ldirilib, logout bajarilmay qolardi.
 MAX_RUN_SECONDS = 1500
 LOCK_SECONDS = 1800
+# Muvaffaqiyatli sinxdan keyin shuncha vaqt fon vazifasi qayta ishlamaydi:
+# navbatda takror xabar qolgan bo'lsa, EDO bekorga boshidan o'qilmasin.
+COOLDOWN = timedelta(minutes=10)
 # Cheksiz aylanishdan himoya
 MAX_NODES = 5000
 MAX_DEPTH = 15
 # Oldingi faol tugunlarning shuncha ulushidan kami topilsa — sinx to'xtaydi
 # (EDO yarim sahifa bergan bo'lsa, butun tuzilma nofaol bo'lib qolmasin)
 MIN_KEEP_RATIO = 0.5
+
+
+@dataclass(slots=True)
+class TreeEmployee:
+    edo_id: str
+    full_name: str
+    position: str
 
 
 @dataclass(slots=True)
@@ -53,6 +63,8 @@ class TreeNode:
     level: int
     path: str
     sort_order: int
+    # EDO'dagi ko'rinish tartibida
+    employees: list[TreeEmployee] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -62,6 +74,10 @@ class SyncReport:
     updated: int = 0
     unchanged: int = 0
     deactivated: int = 0
+    employees_found: int = 0
+    employees_created: int = 0
+    employees_updated: int = 0
+    employees_deactivated: int = 0
 
 
 async def crawl(client: EdoClient) -> list[TreeNode]:
@@ -69,8 +85,12 @@ async def crawl(client: EdoClient) -> list[TreeNode]:
     boladan oldin turadi."""
     nodes: dict[str, TreeNode] = {}
     queue: deque[str] = deque()
+    # Bitta xodim bir necha bo'limda bo'lishi mumkin, bitta bo'limda — bir marta
+    placed: set[tuple[str, str]] = set()
+    skipped = 0
 
     def add(fragment: ParsedFragment, parent: TreeNode | None) -> None:
+        nonlocal skipped
         if fragment.unknown:
             where = parent.path if parent else "ildiz"
             raise EdoError(
@@ -95,6 +115,18 @@ async def crawl(client: EdoClient) -> list[TreeNode]:
                 sort_order=len(nodes),
             )
             queue.append(item.edo_id)
+        skipped += fragment.skipped
+        for person in fragment.employees:
+            owner = nodes.get(person.department_id) if person.department_id else parent
+            if owner is None:
+                skipped += 1
+                continue
+            if (owner.edo_id, person.edo_id) in placed:
+                continue
+            placed.add((owner.edo_id, person.edo_id))
+            owner.employees.append(
+                TreeEmployee(person.edo_id, person.full_name, person.position)
+            )
 
     add(await client.roots(), None)
     visited = 0
@@ -104,6 +136,8 @@ async def crawl(client: EdoClient) -> list[TreeNode]:
         visited += 1
         if visited % 25 == 0:
             logger.info("[EDO] %d tugun o'qildi, %d ta topildi", visited, len(nodes))
+    if skipped:
+        logger.warning("[EDO] %d ta xodim qatori o'qilmadi", skipped)
     return list(nodes.values())
 
 
@@ -146,6 +180,7 @@ async def apply_tree(
     report = SyncReport(found=len(tree))
     for node in tree:
         values: dict[str, Any] = {**asdict(node), "is_active": True}
+        del values["employees"]
         row = existing.get(node.edo_id)
         if row is None:
             session.add(EdoDepartment(**values, synced_at=now))
@@ -173,7 +208,77 @@ async def apply_tree(
             row.is_active = False
             report.deactivated += 1
     await session.flush()
+    await _apply_employees(session, tree, now, force, report)
     return report
+
+
+async def _apply_employees(
+    session: AsyncSession,
+    tree: list[TreeNode],
+    now: datetime,
+    force: bool,
+    report: SyncReport,
+) -> None:
+    existing = {
+        (e.department_id, e.edo_id): e
+        for e in (await session.scalars(select(EdoEmployee))).all()
+    }
+    active_before = sum(1 for e in existing.values() if e.is_active)
+    report.employees_found = sum(len(node.employees) for node in tree)
+    if not force and report.employees_found < active_before * MIN_KEEP_RATIO:
+        raise EdoError(
+            f"EDO {report.employees_found} ta xodim berdi, bazada {active_before} ta "
+            "faol bor — keskin kamaygan, hech narsa yozilmadi"
+        )
+
+    seen: set[tuple[str, str]] = set()
+    for node in tree:
+        for order, person in enumerate(node.employees):
+            key = (node.edo_id, person.edo_id)
+            seen.add(key)
+            row = existing.get(key)
+            if row is None:
+                session.add(
+                    EdoEmployee(
+                        department_id=node.edo_id,
+                        **asdict(person),
+                        sort_order=order,
+                        is_active=True,
+                        synced_at=now,
+                    )
+                )
+                report.employees_created += 1
+                continue
+            if (row.full_name, row.position, row.is_active) != (
+                person.full_name,
+                person.position,
+                True,
+            ):
+                report.employees_updated += 1
+            row.full_name = person.full_name
+            row.position = person.position
+            row.sort_order = order
+            row.is_active = True
+            row.synced_at = now
+
+    for key, row in existing.items():
+        if key not in seen and row.is_active:
+            row.is_active = False
+            report.employees_deactivated += 1
+    await session.flush()
+
+
+async def recently_synced(redis: Redis) -> bool:
+    """Oxirgi sinx COOLDOWN ichida MUVAFFAQIYATLI tugaganmi."""
+    raw = await redis.get(LAST_KEY)
+    if not raw:
+        return False
+    try:
+        last = json.loads(raw)
+        finished = datetime.fromisoformat(last["finished_at"])
+    except (ValueError, KeyError, TypeError):
+        return False
+    return bool(last.get("ok")) and get_utc_now() - finished < COOLDOWN
 
 
 async def run_sync(

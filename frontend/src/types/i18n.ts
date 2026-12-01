@@ -743,6 +743,8 @@ export interface AdminStrings {
   edoActive: string;
   edoInactive: string;
   edoReport: (created: number, updated: number, deactivated: number) => string;
+  edoEmployees: string;
+  edoPeople: (n: number) => string;
   edoSearch: string;
   edoShowInactive: string;
   edoEmpty: string;

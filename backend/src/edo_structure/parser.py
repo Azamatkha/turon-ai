@@ -1,8 +1,9 @@
 """EDO sahifasi va tugun javobidan bo'limlarni ajratish (tarmoqsiz, sof kod).
 
 Daraxt: `ul#department-tree` ichida `li.department-node[data-id]`. Tugun
-ochilganda EDO `{"html": "<ul><li>...</li></ul>"}` qaytaradi; unda xodimlar
-(checkbox'li `li`) ham bor. Xodimlar ATAYLAB olinmaydi: faqat bo'lim nomi.
+ochilganda EDO `{"html": "<ul>xodimlar</ul><li>bo'lim</li>..."}` qaytaradi.
+Xodim — checkbox'li `li`: `input[value]` (EDO'dagi id), F.I.Sh. va
+`span.position` (lavozim).
 """
 
 from copy import copy
@@ -26,8 +27,20 @@ class ParsedNode:
 
 
 @dataclass(slots=True)
+class ParsedEmployee:
+    edo_id: str
+    full_name: str
+    position: str
+    # Shu HTML bo'lagi ichidagi bo'limi; None — bo'lak egasi bo'lgan bo'lim
+    department_id: str | None
+
+
+@dataclass(slots=True)
 class ParsedFragment:
     nodes: list[ParsedNode] = field(default_factory=list)
+    employees: list[ParsedEmployee] = field(default_factory=list)
+    # Checkbox'i bor, lekin id yoki ismi yo'q qatorlar
+    skipped: int = 0
     # Xodim ham, tanish bo'lim ham bo'lmagan `li` lar soni (matni logga
     # yozilmaydi — ichida xodim ismi bo'lishi mumkin)
     unknown: int = 0
@@ -67,11 +80,37 @@ def _is_department(li: Tag) -> bool:
     return NODE_CLASS in (li.get("class") or []) and bool(li.get("data-id"))
 
 
-def _is_employee(li: Tag) -> bool:
-    """Checkbox'i bevosita o'zida (ichki ro'yxatda emas) bo'lgan `li` — xodim."""
-    return any(
-        box.find_parent("li") is li for box in li.select('input[type="checkbox"]')
+def _checkbox(li: Tag) -> Tag | None:
+    """`li` ning O'Z checkbox'i (ichki ro'yxatdagi emas). Bor bo'lsa — xodim."""
+    return next(
+        (
+            box
+            for box in li.select('input[type="checkbox"]')
+            if box.find_parent("li") is li
+        ),
+        None,
     )
+
+
+def _text(el: Tag) -> str:
+    return " ".join(el.get_text(" ").split())
+
+
+def _employee(li: Tag, box: Tag, department_id: str | None) -> ParsedEmployee | None:
+    """Xodim emas (masalan "hammasini tanlash") yoki to'liq emas bo'lsa — None."""
+    edo_id = str(box.get("value") or "").strip()
+    body = copy(li.find("label") or li)
+    span = body.select_one("span.position") or body.find("span", title=True)
+    position = ""
+    if span is not None:
+        # Matn sahifada qisqartirilgan bo'lishi mumkin — title to'liq
+        position = " ".join(str(span.get("title") or "").split()) or _text(span)
+    while (el := body.find(["span", "ul", "ol", "script", "style", "input"])):
+        el.decompose()
+    full_name = _text(body)
+    if edo_id in ("", "on") or len(edo_id) > 64 or not full_name:
+        return None
+    return ParsedEmployee(edo_id, full_name[:300], position[:500], department_id)
 
 
 def _name(li: Tag) -> str:
@@ -79,28 +118,36 @@ def _name(li: Tag) -> str:
     clone = copy(li)
     while (el := clone.find(["ul", "ol", "li", "script", "style", "input", "svg"])):
         el.decompose()
-    return " ".join(clone.get_text(" ").split())
+    return _text(clone)
 
 
 def _collect(root: Tag) -> ParsedFragment:
     out = ParsedFragment()
     for li in root.find_all("li"):
+        parent = next((p for p in li.find_parents("li") if _is_department(p)), None)
+        parent_id = str(parent["data-id"]).strip() if parent else None
         if not _is_department(li):
+            box = _checkbox(li)
+            if box is not None:
+                if employee := _employee(li, box, parent_id):
+                    out.employees.append(employee)
+                else:
+                    out.skipped += 1
+                continue
             # Xodim emas, lekin ochiladigan tugunga o'xshaydi — tuzilma
             # o'zgargan bo'lsa jimgina yo'qotib qo'ymaymiz
-            if not _is_employee(li) and (li.get("data-id") or li.find("a") or li.find("i")):
+            if li.get("data-id") or li.find("a") or li.find("i"):
                 out.add_unknown(li)
             continue
         name = _name(li)
         if not name:
             out.add_unknown(li)
             continue
-        parent = next((p for p in li.find_parents("li") if _is_department(p)), None)
         out.nodes.append(
             ParsedNode(
                 edo_id=str(li["data-id"]).strip(),
                 name=name[:500],
-                parent_id=str(parent["data-id"]).strip() if parent else None,
+                parent_id=parent_id,
             )
         )
     return out

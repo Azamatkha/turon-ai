@@ -122,7 +122,7 @@ Celery beat jadvali (`backend/celery_tasks/main.py`, vaqtlar UTC):
 | `scrape_exchange_rates` | har kuni **09:05–12:35 Toshkent**, har yarim soatda (04–07 UTC) | turonbank.uz kurslar sahifasini o'qiydi; kurs o'zgargan bo'lsa Qdrant'ga `title="Valyuta kurslari"` + strukturali `rates_json` bilan yozadi, o'zgarmagan bo'lsa hech narsa qilmaydi |
 | `cleanup_old_notifications` | har kuni 03:30 UTC | eskirgan bildirishnomalarni tozalaydi |
 
-| `sync_edo_structure` | har kuni **05:30 Toshkent** (00:30 UTC) | EDO'dan bo'limlar daraxtini `edo_departments` jadvaliga yozadi; `.env` da EDO login'i bo'lmasa ishlamaydi |
+| `sync_edo_structure` | har kuni **05:30 Toshkent** (00:30 UTC) | EDO'dan bo'limlar daraxti va xodimlarni `edo_departments`, `edo_employees` jadvallariga yozadi; `.env` da EDO login'i bo'lmasa ishlamaydi |
 
 **Valyuta kurslari** faqat shu vazifa orqali yangilanadi. Admin paneldan kurslar
 sahifasini havola sifatida qo'shish **kurs oynasini to'ldirmaydi** (u oddiy matn
@@ -454,7 +454,8 @@ orqali: `GET/POST /v1/users`, `PATCH/DELETE /v1/users/{user_id}`.
 
 ## EDO tashkiliy tuzilmasi
 
-EDO'dagi bo'limlar daraxti (xodimlarsiz) `edo_departments` jadvaliga sinxlanadi
+EDO'dagi bo'limlar daraxti `edo_departments`, ulardagi xodimlar (F.I.Sh. va lavozim)
+`edo_employees` jadvaliga sinxlanadi
 (`backend/src/edo_structure/`). Admin panelda — "Tashkiliy tuzilma" (faqat o'qish va
 "Hozir sinx qilish").
 
@@ -476,8 +477,8 @@ python -m scripts.sync_edo_tree --dry-run
 python -m scripts.sync_edo_tree
 ```
 
-- Yozish bitta tranzaksiyada; EDO'dan yo'qolgan bo'lim o'chirilmaydi, `is_active=false` bo'ladi.
-- Tugunlar soni yarmidan ko'p kamaysa yozilmaydi (`--force` bilan yoziladi).
+- Yozish bitta tranzaksiyada; EDO'dan yo'qolgan bo'lim yoki xodim o'chirilmaydi, `is_active=false` bo'ladi.
+- Tugunlar yoki xodimlar soni yarmidan ko'p kamaysa yozilmaydi (`--force` bilan yoziladi).
 - EDO parolni rad etsa, jadval va tugma 7 kun urinmaydi (akkaunt bloklanmasin). `.env`
   to'g'rilangach (konteynerlar qayta yaratiladi) yuqoridagi buyruq bir marta muvaffaqiyatli
   bajarilsa, blok ochiladi.

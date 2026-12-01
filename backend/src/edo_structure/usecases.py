@@ -9,13 +9,19 @@ from loggers import get_logger
 from src.core.database.session import get_session
 from src.core.errors.exceptions import InstanceProcessingException
 from src.core.redis.dependencies import get_redis_client
-from src.edo_structure.models import EdoDepartment
+from src.edo_structure.models import EdoDepartment, EdoEmployee
 from src.edo_structure.schemas import (
     EdoDepartmentView,
+    EdoEmployeeView,
     EdoStructureView,
     EdoSyncResultView,
 )
-from src.edo_structure.sync import AUTH_BLOCK_KEY, LAST_KEY, RUNNING_KEY
+from src.edo_structure.sync import (
+    AUTH_BLOCK_KEY,
+    LAST_KEY,
+    RUNNING_KEY,
+    recently_synced,
+)
 from src.main.config import config
 
 logger = get_logger(__name__)
@@ -36,6 +42,13 @@ class GetEdoStructureUseCase:
                 )
             )
         ).all()
+        people = (
+            await self.session.scalars(
+                select(EdoEmployee).order_by(
+                    EdoEmployee.department_id, EdoEmployee.sort_order, EdoEmployee.edo_id
+                )
+            )
+        ).all()
         last: EdoSyncResultView | None = None
         raw = await self.redis.get(LAST_KEY)
         if raw:
@@ -49,6 +62,7 @@ class GetEdoStructureUseCase:
             last_synced_at=max((r.synced_at for r in rows), default=None),
             last=last,
             items=[EdoDepartmentView.model_validate(r) for r in rows],
+            employees=[EdoEmployeeView.model_validate(p) for p in people],
         )
 
 
@@ -63,6 +77,10 @@ class TriggerEdoSyncUseCase:
             raise InstanceProcessingException("EDO sinxi .env da sozlanmagan")
         if await self.redis.exists(RUNNING_KEY):
             raise InstanceProcessingException("Sinx hozir ishlayapti")
+        if await recently_synced(self.redis):
+            raise InstanceProcessingException(
+                "Sinx hozirgina tugagan — 10 daqiqadan keyin qayta urinib ko'ring"
+            )
         if await self.redis.exists(AUTH_BLOCK_KEY):
             raise InstanceProcessingException(
                 "EDO oldingi urinishda login/parolni rad etgan — .env ni to'g'rilab, "

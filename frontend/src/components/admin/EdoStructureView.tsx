@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getEdoStructure, startEdoSync, type EdoStructure } from "../../services/edoStructureService";
 import type { AdminStrings } from "../../types/i18n";
-import { buildEdoTree, filterEdoItems, type EdoTreeNode } from "../../utils/edoTree";
+import { buildEdoTree, filterEdo, type EdoTreeNode } from "../../utils/edoTree";
 import styles from "./EdoStructureView.module.css";
 
 interface EdoStructureViewProps {
@@ -10,7 +10,7 @@ interface EdoStructureViewProps {
 }
 
 // Sinx bir necha daqiqa oladi — ishlayotganda holat shu oraliqda yangilanadi
-const POLL_MS = 5000;
+const POLL_MS = 10_000;
 // Navbatga qo'yilgan vazifa shu vaqtgacha boshlanmasa — kutish to'xtaydi
 const QUEUE_WAIT_MS = 60_000;
 
@@ -27,18 +27,21 @@ interface BranchProps {
   open: Set<string>;
   forceOpen: boolean;
   onToggle: (id: string) => void;
-  inactiveLabel: string;
+  admin: AdminStrings;
 }
 
-function Branch({ node, open, forceOpen, onToggle, inactiveLabel }: BranchProps) {
-  const hasChildren = node.children.length > 0;
+function Branch({ node, open, forceOpen, onToggle, admin }: BranchProps) {
+  const hasChildren = node.children.length > 0 || node.employees.length > 0;
   const expanded = hasChildren && (forceOpen || open.has(node.edo_id));
   const label = (
     <>
       <span className={styles.arrow} aria-hidden="true">{hasChildren ? (expanded ? "▾" : "▸") : "•"}</span>
       <span className={node.is_active ? styles.name : `${styles.name} ${styles.inactive}`}>{node.name}</span>
-      {hasChildren && <span className={styles.count}>{node.children.length}</span>}
-      {!node.is_active && <span className={styles.badge}>{inactiveLabel}</span>}
+      {node.children.length > 0 && <span className={styles.count}>{node.children.length}</span>}
+      {node.employees.length > 0 && (
+        <span className={styles.people}>{admin.edoPeople(node.employees.length)}</span>
+      )}
+      {!node.is_active && <span className={styles.badge}>{admin.edoInactive}</span>}
     </>
   );
   return (
@@ -52,8 +55,17 @@ function Branch({ node, open, forceOpen, onToggle, inactiveLabel }: BranchProps)
       )}
       {expanded && (
         <ul className={styles.list}>
+          {node.employees.map((e) => (
+            <li key={`p-${e.edo_id}`} className={styles.person}>
+              <span className={e.is_active ? styles.personName : `${styles.personName} ${styles.inactive}`}>
+                {e.full_name}
+              </span>
+              {e.position && <span className={styles.position}>{e.position}</span>}
+              {!e.is_active && <span className={styles.badge}>{admin.edoInactive}</span>}
+            </li>
+          ))}
           {node.children.map((c) => (
-            <Branch key={c.edo_id} node={c} open={open} forceOpen={forceOpen} onToggle={onToggle} inactiveLabel={inactiveLabel} />
+            <Branch key={c.edo_id} node={c} open={open} forceOpen={forceOpen} onToggle={onToggle} admin={admin} />
           ))}
         </ul>
       )}
@@ -113,11 +125,19 @@ export default function EdoStructureView({ mounted, t: admin }: EdoStructureView
   };
 
   const items = useMemo(() => data?.items ?? [], [data]);
+  const employees = useMemo(() => data?.employees ?? [], [data]);
   const visible = useMemo(() => {
     const shown = showInactive ? items : items.filter((i) => i.is_active);
-    return buildEdoTree(filterEdoItems(shown, search));
-  }, [items, search, showInactive]);
+    const people = showInactive ? employees : employees.filter((e) => e.is_active);
+    const found = filterEdo(shown, people, search);
+    return buildEdoTree(found.items, found.employees);
+  }, [items, employees, search, showInactive]);
   const activeCount = items.filter((i) => i.is_active).length;
+  // Bitta xodim bir necha bo'limda bo'lishi mumkin — odam bir marta sanaladi
+  const peopleCount = useMemo(
+    () => new Set(employees.filter((e) => e.is_active).map((e) => e.edo_id)).size,
+    [employees],
+  );
 
   const toggle = (id: string) =>
     setOpen((prev) => {
@@ -156,6 +176,16 @@ export default function EdoStructureView({ mounted, t: admin }: EdoStructureView
           {data.last?.ok && (
             <span>{admin.edoReport(data.last.created, data.last.updated, data.last.deactivated)}</span>
           )}
+          <span>{admin.edoEmployees}: <b>{peopleCount}</b></span>
+          {data.last?.ok && (
+            <span>
+              {admin.edoReport(
+                data.last.employees_created,
+                data.last.employees_updated,
+                data.last.employees_deactivated,
+              )}
+            </span>
+          )}
         </div>
       )}
 
@@ -184,7 +214,7 @@ export default function EdoStructureView({ mounted, t: admin }: EdoStructureView
               open={open}
               forceOpen={search.trim() !== ""}
               onToggle={toggle}
-              inactiveLabel={admin.edoInactive}
+              admin={admin}
             />
           ))}
         </ul>

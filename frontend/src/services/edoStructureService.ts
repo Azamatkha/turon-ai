@@ -12,6 +12,14 @@ export interface EdoDepartment {
   synced_at: string;
 }
 
+export interface EdoEmployee {
+  edo_id: string;
+  department_id: string;
+  full_name: string;
+  position: string;
+  is_active: boolean;
+}
+
 export interface EdoSyncResult {
   started_at: string;
   finished_at: string;
@@ -22,6 +30,10 @@ export interface EdoSyncResult {
   updated: number;
   unchanged: number;
   deactivated: number;
+  employees_found: number;
+  employees_created: number;
+  employees_updated: number;
+  employees_deactivated: number;
 }
 
 export interface EdoStructure {
@@ -30,6 +42,7 @@ export interface EdoStructure {
   last_synced_at: string | null;
   last: EdoSyncResult | null;
   items: EdoDepartment[];
+  employees: EdoEmployee[];
 }
 
 export async function getEdoStructure(): Promise<EdoStructure> {

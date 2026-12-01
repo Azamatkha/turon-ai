@@ -29,7 +29,9 @@ def print_tree(tree: list[TreeNode]) -> None:
     stack = list(reversed(children.get(None, [])))
     while stack:
         node = stack.pop()
-        print(f"{'    ' * node.level}{node.name}  [{node.edo_id}]")
+        # Xodimlar faqat SONI bilan — ismlar terminal tarixida qolmasin
+        people = f"  ({len(node.employees)} xodim)" if node.employees else ""
+        print(f"{'    ' * node.level}{node.name}  [{node.edo_id}]{people}")
         stack.extend(reversed(children.get(node.edo_id, [])))
 
 
@@ -38,7 +40,11 @@ async def main(dry_run: bool, force: bool) -> int:
         if dry_run:
             tree = await fetch_tree()
             print_tree(tree)
-            print(f"\nTopildi: {len(tree)} ta tugun. Bazaga hech narsa yozilmadi.")
+            people = sum(len(node.employees) for node in tree)
+            print(
+                f"\nTopildi: {len(tree)} ta tugun, {people} ta xodim. "
+                "Bazaga hech narsa yozilmadi."
+            )
             return 0
 
         engine = create_async_engine(config.postgres.dsn_async)
@@ -60,6 +66,11 @@ async def main(dry_run: bool, force: bool) -> int:
         f"Topildi: {report.found} | yangi: {report.created} | "
         f"yangilangan: {report.updated} | o'zgarmagan: {report.unchanged} | "
         f"nofaol qilingan: {report.deactivated}"
+    )
+    print(
+        f"Xodimlar: {report.employees_found} | yangi: {report.employees_created} | "
+        f"yangilangan: {report.employees_updated} | "
+        f"nofaol qilingan: {report.employees_deactivated}"
     )
     return 0
 
