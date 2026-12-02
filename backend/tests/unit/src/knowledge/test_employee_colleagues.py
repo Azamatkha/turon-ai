@@ -259,7 +259,10 @@ async def test_name_variant_and_nearest_unit_first(monkeypatch: pytest.MonkeyPat
     uc = _use_case(monkeypatch, users, OrgStructure(units=units, people=people))
     fish, text = await _ask(uc, "Abdullayev Behruz")
     assert fish == ["Xamdamboyev Shaxzodbek"]
-    assert text.startswith("Abdullayev Behruzbek Baxromjon o'g'li — Junior dasturchi, «Dasturlash bo'limi».")
+    assert text.startswith(
+        "Abdullayev Behruzbek Baxromjon o'g'li — Junior dasturchi, «Dasturlash bo'limi», "
+        f"«{IT}»."
+    )
     assert "1. Xamdamboyev Shaxzodbek, Yetakchi mutaxassis, ichki raqam (IP): 2205" in text
     # O'z bo'limida raqamli hech kim yo'q — yuqori bo'lim, bu ochiq aytiladi
     users[-1] = _rec("Xamdamboyev Shaxzodbek", IT)

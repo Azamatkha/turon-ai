@@ -202,6 +202,13 @@ export interface ChatStaticStrings {
   ratesEmpty: string;
   ratesError: string;
   ratesDeltaNote: string;
+  ratesCalcTitle: string;
+  ratesAmount: string;
+  ratesYouBuy: string;
+  ratesYouSell: string;
+  ratesByCb: string;
+  ratesRate: string;
+  ratesSom: string;
   // Kalkulyator (kredit / omonat)
   calculator: string;
   calcHeading: string;

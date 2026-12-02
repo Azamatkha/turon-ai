@@ -99,6 +99,24 @@ export default function RatesModal({ tk, isDark, s, onClose }: RatesModalProps) 
     [channels, tab],
   );
 
+  // Summa hisoblagichi — faqat shu oynada, olingan kurslardan (API o'zgarmaydi).
+  // Ikkala yo'nalish birga ko'rsatiladi: "sotib olish" va "sotish" kurslarini
+  // adashtirmaslik uchun har bir natija yonida qaysi kurs ishlatilgani yoziladi.
+  const [amountText, setAmountText] = useState("");
+  const [code, setCode] = useState("USD");
+  const calcRow = rows.find((r) => r.code === code) ?? rows[0];
+  const amount = Number(amountText.replace(/\s/g, "").replace(",", "."));
+  const hasAmount = amountText.trim() !== "" && Number.isFinite(amount) && amount > 0;
+  const calcLines = !calcRow || !hasAmount
+    ? []
+    : ([
+        [s.ratesYouBuy, calcRow.sell],
+        [s.ratesYouSell, calcRow.buy],
+        [s.ratesByCb, calcRow.cb],
+      ] as const).filter(
+        (line): line is readonly [string, number] => line[1] !== null,
+      );
+
   return createPortal(
     <div className={styles.overlay} onClick={onClose}>
       <div
@@ -160,6 +178,46 @@ export default function RatesModal({ tk, isDark, s, onClose }: RatesModalProps) 
                   </button>
                 ))}
               </div>
+
+              {rows.length > 0 && (
+                <div className={styles.calc} style={{ background: cardBg }}>
+                  <div className={styles.calcTitle} style={{ color: tk.strong }}>
+                    {s.ratesCalcTitle}
+                  </div>
+                  <div className={styles.calcInputs}>
+                    <input
+                      className={styles.amountInput}
+                      style={{ background: tk.card, color: tk.strong, border: `1px solid ${tk.cardBorder}` }}
+                      inputMode="decimal"
+                      placeholder={s.ratesAmount}
+                      aria-label={s.ratesAmount}
+                      value={amountText}
+                      onChange={(e) => setAmountText(e.target.value.replace(/[^\d\s.,]/g, ""))}
+                    />
+                    <select
+                      className={styles.codeSelect}
+                      style={{ background: tk.card, color: tk.strong, border: `1px solid ${tk.cardBorder}` }}
+                      aria-label={s.ratesCurrency}
+                      value={calcRow?.code ?? ""}
+                      onChange={(e) => setCode(e.target.value)}
+                    >
+                      {rows.map((r) => (
+                        <option key={r.code} value={r.code}>{r.code}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {calcLines.map(([label, rate]) => (
+                    <div key={label} className={styles.calcLine}>
+                      <span style={{ color: tk.muted }}>
+                        {label} <span className={styles.calcRate}>({s.ratesRate} {money(rate)})</span>
+                      </span>
+                      <span className={styles.calcSum} style={{ color: tk.strong }}>
+                        {money(Math.round(amount * rate * 100) / 100)} {s.ratesSom}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className={styles.tableWrap}>
                 <table className={styles.table}>

@@ -89,6 +89,72 @@
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* Summa hisoblagichi: summa + valyuta, ostida natijalar */
+.calc {
+  padding: 12px 14px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+
+.calcTitle {
+  font-size: 13.5px;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+
+.calcInputs {
+  display: flex;
+  gap: 8px;
+}
+
+.amountInput,
+.codeSelect {
+  height: 38px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.amountInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.codeSelect {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.amountInput:focus,
+.codeSelect:focus {
+  border-color: #4059be !important;
+}
+
+.calcLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.calcRate {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.calcSum {
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Jadval keng bo'lib qolsa oynani emas, faqat shu qismni surish kerak. */
 .tableWrap {
   overflow-x: auto;

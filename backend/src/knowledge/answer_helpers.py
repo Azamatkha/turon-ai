@@ -2712,15 +2712,55 @@ def _parse_amounts(q: str) -> list[tuple[float, str]]:
     return found
 
 
+# Mijoz nima qilmoqchi — so'z MIJOZ tomonidan: "sotib olsam" = mijoz bankdan
+# valyuta oladi (bankning SOTISH kursi), "sotsam" = mijoz bankka valyuta
+# beradi (bankning SOTIB OLISH kursi). "sotib olish kursi qancha" kabi kurs
+# NOMI yo'nalish emas — shuning uchun faqat fe'l shakllari olinadi.
+# Ruscha so'zlar to_latin'dan o'tgan ko'rinishda ("купить" -> "kupit").
+_CLIENT_BUYS_RE = re.compile(
+    r"sotib ol(sam|sak|sa|aman|amiz|moqchi|ay|ing|ganda)|"
+    r"\bol(sam|sak|aman|amiz|moqchi)|bankdan ol|xarid qil|"
+    r"\bkup(it|lyu|im|ish)|\bpokup"
+)
+_CLIENT_SELLS_RE = re.compile(
+    r"\bsot(sam|sak|sa\b|aman|amiz|moqchi|ay\b|ing\b|ganda)|bankka sot|"
+    r"topshir(sam|sak|aman|moqchi)|\bprod(at|am|aj)|\bsdat|\bsdam"
+)
+
+
+def _rates_direction(text: str) -> str | None:
+    """Mijoz valyutani bankdan oladimi ("buy") yoki bankka sotadimi ("sell").
+    Ikkalasi ham yoki hech biri bo'lmasa — None (hisobda ikkala yo'nalish)."""
+    buys = bool(_CLIENT_BUYS_RE.search(text))
+    sells = bool(_CLIENT_SELLS_RE.search(text))
+    if buys == sells:
+        return None
+    return "buy" if buys else "sell"
+
+
+def _rate_str(x: float) -> str:
+    return _fmt_amount(x, 2 if x % 1 else 0)
+
+
 def _rates_calculation(
-    q: str, data: dict[str, Any], wanted_codes: set[str], wanted_channels: set[str]
+    q: str,
+    data: dict[str, Any],
+    wanted_codes: set[str],
+    wanted_channels: set[str],
+    direction: str | None = None,
 ) -> str:
     """Savolda summa bo'lsa — konvertatsiyani KOD hisoblaydi (model emas).
 
-    Valyuta -> so'm: bank valyutani SOTIB OLISH kursi bo'yicha;
-    so'm -> valyuta: bank valyutani SOTISH kursi bo'yicha. Har birida
-    Markaziy bank kursi bo'yicha natija ham beriladi (taqqoslash uchun).
+    Yo'nalish (`direction`, berilmasa `q` dan aniqlanadi):
+      * "buy" — mijoz valyutani bankdan SOTIB OLADI: bankning SOTISH kursi;
+      * "sell" — mijoz valyutani bankka SOTADI: bankning SOTIB OLISH kursi;
+      * None — aytilmagan: ikkala yo'nalish ham ko'rsatiladi. Avval faqat
+        "bankka sotsangiz" chiqardi va "bankdan sotib olsam-chi?" ga ham
+        sotib olish kursi bilan noto'g'ri summa berilardi.
+    Har birida Markaziy bank kursi bo'yicha natija ham (taqqoslash uchun).
     Kanal aytilmagan bo'lsa — birinchi kanal (ayirboshlash shoxobchasi)."""
+    if direction is None:
+        direction = _rates_direction(q)
     amounts = _parse_amounts(q)
     if not amounts:
         return ""
@@ -2740,11 +2780,19 @@ def _rates_calculation(
                 row = rows.get(target)
                 if not row:
                     continue
-                if row.get("sell"):
+                if row.get("sell") and direction != "sell":
+                    sell = float(row["sell"])
                     lines.append(
                         f"{_fmt_amount(value, 0)} so'mga bankdan {target} sotib olsangiz "
-                        f"(sotish kursi {_fmt_amount(float(row['sell']), 2 if float(row['sell']) % 1 else 0)}): "
-                        f"{_fmt_amount(value / float(row['sell']), 2)} {target}"
+                        f"(bankning sotish kursi {_rate_str(sell)}): "
+                        f"{_fmt_amount(value / sell, 2)} {target}"
+                    )
+                if row.get("buy") and direction == "sell":
+                    buy = float(row["buy"])
+                    lines.append(
+                        f"{_fmt_amount(value, 0)} so'm olish uchun bankka "
+                        f"(bankning sotib olish kursi {_rate_str(buy)}) "
+                        f"{_fmt_amount(value / buy, 2)} {target} sotasiz"
                     )
                 if row.get("cb"):
                     lines.append(
@@ -2756,11 +2804,17 @@ def _rates_calculation(
         if not row:
             continue
         shown = _fmt_amount(value, 2 if value % 1 else 0)
-        if row.get("buy"):
+        if row.get("buy") and direction != "buy":
             buy = float(row["buy"])
             lines.append(
-                f"{shown} {code} ni bankka sotsangiz (sotib olish kursi "
-                f"{_fmt_amount(buy, 2 if buy % 1 else 0)}): {_fmt_amount(value * buy, 0)} so'm"
+                f"{shown} {code} ni bankka sotsangiz (bankning sotib olish kursi "
+                f"{_rate_str(buy)}): {_fmt_amount(value * buy, 0)} so'm olasiz"
+            )
+        if row.get("sell") and direction != "sell":
+            sell = float(row["sell"])
+            lines.append(
+                f"{shown} {code} ni bankdan sotib olsangiz (bankning sotish kursi "
+                f"{_rate_str(sell)}): {_fmt_amount(value * sell, 0)} so'm to'laysiz"
             )
         if row.get("cb"):
             cb = float(row["cb"])

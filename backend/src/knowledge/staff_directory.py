@@ -198,17 +198,12 @@ def _place(found: list[Record], structure: OrgStructure) -> Place | None:
         return None
     # Bir necha bo'limda bo'lsa — eng quyisi (aniqrog'i)
     p = max(places, key=lambda p: structure.units[p["edo_unit"]].level)
-    chain: list[OrgUnit] = []
-    unit = structure.units.get(p["edo_unit"])
-    while unit is not None and unit not in chain:
-        chain.insert(0, unit)
-        unit = structure.units.get(unit.parent_id or "")
     # Filial xodimi — filial nomi, bosh bankda — ildizdan keyingi departament
-    branch = next((u for u in chain if _BRANCH_DEPT_RE.search(u.name)), None)
-    top = branch or (chain[1] if len(chain) > 1 else chain[0])
+    own = structure.units[p["edo_unit"]]
+    top = structure.department(own.unit_id) or own
     return Place(
         department=top.name,
-        unit=chain[-1].name if chain[-1] is not top else "",
+        unit=own.name if own is not top else "",
         position=str(p["position"] or ""),
     )
 

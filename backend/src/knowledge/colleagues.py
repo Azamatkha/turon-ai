@@ -62,6 +62,19 @@ class OrgStructure:
                 return out
             out |= more
 
+    def department(self, unit_id: str) -> OrgUnit | None:
+        """Bo'lim qaysi departamentda: bosh bankda — ildizdan keyingi tugun,
+        filialda — filialning o'zi."""
+        chain: list[OrgUnit] = []
+        unit = self.units.get(unit_id)
+        while unit is not None and unit not in chain:
+            chain.insert(0, unit)
+            unit = self.units.get(unit.parent_id or "")
+        if not chain:
+            return None
+        branch = next((u for u in chain if _BRANCH_DEPT_RE.search(u.name)), None)
+        return branch or (chain[1] if len(chain) > 1 else chain[0])
+
     def scopes(self, unit_id: str) -> list[tuple[str, set[str]]]:
         """Qidiruv doiralari, yaqindan uzoqqa: o'z bo'limi -> ichki bo'limlari ->
         yuqori bo'lim ... departamentgacha. "Bosh bank" (ildiz) butunicha
@@ -251,6 +264,8 @@ def _located_contacts(
 class Colleagues:
     # So'ralgan odamning o'z bo'limi va lavozimi (tuzilmadan; topilmasa — o'zinikidek)
     own_unit: str
+    # Uning departamenti (yoki filiali); bo'limning o'zi departament bo'lsa — bo'sh
+    department: str
     position: str
     # Raqami borlar topilgan doira: o'z bo'limi yoki yuqoriroq bo'lim/departament
     scope: str
@@ -310,8 +325,10 @@ def _contacts(
                     found.values(),
                     key=lambda x: (not _has_value(x[0].get("ip")), -x[1]),
                 )
+                top = structure.department(unit_id)
                 return Colleagues(
                     own_unit=structure.units[unit_id].name,
+                    department=top.name if top and top.unit_id != unit_id else "",
                     position=own_position,
                     scope=name,
                     same_unit=i == 0,
@@ -332,7 +349,7 @@ def _contacts(
     ]
     if not same:
         return None
-    return Colleagues(dept, own_position, dept, True, _sort_by_ip(same))
+    return Colleagues(dept, "", own_position, dept, True, _sort_by_ip(same))
 
 
 def suggest_colleagues(
@@ -343,7 +360,10 @@ def suggest_colleagues(
     who = _display_name(str(person.get("fish", "")))
     position = (found.position if found else str(person.get("position") or "")).strip()
     unit = found.own_unit if found else str(person.get("department") or "").strip()
-    about = ", ".join(x for x in (position, f"«{unit}»" if unit else "") if x)
+    dept = found.department if found else ""
+    about = ", ".join(
+        x for x in (position, *(f"«{u}»" for u in (unit, dept) if u)) if x
+    )
     head = f"{who} — {about}.\n" if about else f"{who}.\n"
     head += "Uning ichki raqami (IP) ham, telefoni ham bazaga kiritilmagan."
     if found is None:

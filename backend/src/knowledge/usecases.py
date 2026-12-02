@@ -92,6 +92,7 @@ from src.knowledge.answer_helpers import (
     _numbers_in,
     _question_region,
     _rates_calculation,
+    _rates_direction,
     _rates_to_cyrillic,
     _refine_employee_list,
     _region_of,
@@ -1358,7 +1359,13 @@ class AnswerQuestionUseCase:
         table = self._rates_table(data, wanted_codes, wanted_channels)
         if not table:
             return None
-        calc = _rates_calculation(q, data, wanted_codes, wanted_channels)
+        # Yo'nalish avval HOZIRGI savoldan ("bankdan sotib olsam-chi?"),
+        # u yerda bo'lmasa — routerning qayta yozgan so'rovidan
+        qn = _norm_apostrophes(to_latin(question).lower())
+        direction = _rates_direction(qn) or _rates_direction(
+            _norm_apostrophes(to_latin(search_query).lower())
+        )
+        calc = _rates_calculation(q, data, wanted_codes, wanted_channels, direction)
         hint = _localize(RATES_PANEL_HINT, lang)
         if not wanted_codes and not wanted_channels and not calc:
             # Umumiy savol ("valyuta kursi") — model 2-3 valyutani qisqa aytib
