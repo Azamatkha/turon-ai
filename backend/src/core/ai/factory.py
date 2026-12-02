@@ -1,13 +1,19 @@
 import httpx
 
 from src.core.ai.clients.ollama import OllamaClient
+from src.core.ai.clients.openai_compat import OpenAICompatClient
 from src.core.ai.interfaces import BaseAIClient
 from src.core.errors.exceptions import InfrastructureException
 
 
 class AIClientFactory:
 
-    _clients = {"ollama": OllamaClient}
+    # "vllm"/"openai" — OpenAI-mos server (vLLM), "ollama" — eski server
+    _clients = {
+        "ollama": OllamaClient,
+        "vllm": OpenAICompatClient,
+        "openai": OpenAICompatClient,
+    }
 
     @classmethod
     def create(cls, name: str, http: httpx.AsyncClient) -> BaseAIClient:

@@ -143,7 +143,23 @@ class AdministrationConfig(BaseModel):
 
 
 class AIConfig(BaseModel):
+    # "ollama" — eski Ollama (/api/chat); "vllm" — OpenAI-mos server
+    # (/v1/chat/completions, API-kalit bilan). 2026-12-02 dan GPU serveri vLLM.
     AI_PROVIDER: str = "ollama"
+    # --- vLLM (OpenAI-mos API) ---
+    # Manzil /v1 bilan tugaydi: http://<server>:8997/v1
+    LLM_BASE_URL: str = ""
+    # Kalit faqat .env da turadi — kodga, logga, git'ga yozilmaydi
+    LLM_API_KEY: str = ""
+    # /v1/models javobidagi nom (masalan "qwen3.5-122b")
+    LLM_MODEL: str = ""
+    # Model rasm o'qiy oladimi (vLLM buni API orqali aytmaydi)
+    LLM_VISION: bool = False
+    # Embedding serveri alohida portda: http://<server>:8996/v1.
+    # Bo'sh bo'lsa — eski yo'l (OLLAMA_BASE_URL + /v1). Kalit bo'sh
+    # bo'lsa LLM_API_KEY ishlatiladi.
+    EMBEDDING_BASE_URL: str = ""
+    EMBEDDING_API_KEY: str = ""
     OLLAMA_BASE_URL: str = ""
     OLLAMA_MODEL: str = "qwen3.5:latest"
     # Kontekst oynasi (token). Ollama'ning standarti atigi 2048 — RAG kontekst +
@@ -239,6 +255,26 @@ class AIConfig(BaseModel):
     DEFAULT_MAX_TOKENS: int
 
     model_config = ConfigDict(extra="ignore")
+
+    @property
+    def is_vllm(self) -> bool:
+        return self.AI_PROVIDER.lower() in ("vllm", "openai")
+
+    @property
+    def chat_model(self) -> str:
+        """Hozir ishlatilayotgan chat modeli nomi (provayderga qarab)."""
+        return (self.LLM_MODEL or self.OLLAMA_MODEL) if self.is_vllm else self.OLLAMA_MODEL
+
+    @property
+    def embedding_url(self) -> str:
+        """Embedding manzili /v1 bilan tugagan holda."""
+        if self.EMBEDDING_BASE_URL:
+            return self.EMBEDDING_BASE_URL.rstrip("/")
+        return self.OLLAMA_BASE_URL.rstrip("/") + "/v1"
+
+    @property
+    def embedding_key(self) -> str:
+        return self.EMBEDDING_API_KEY or self.LLM_API_KEY
 
 
 class ScrapingConfig(BaseModel):

@@ -1,8 +1,9 @@
-"""Text -> vector embedding via an Ollama embedding model
-(e.g. mxbai-embed-large) through the OpenAI-compatible /v1/embeddings endpoint.
+"""Matn -> vektor (bge-m3) OpenAI-mos /v1/embeddings orqali.
 
-Kept separate from the chat client (OllamaClient): chat *writes* text,
-embedding *measures* text. Both live on the same Ollama server.
+Chat klientidan alohida: chat matn YOZADI, embedding matnni O'LCHAYDI.
+vLLM'da embedding serveri alohida portda (EMBEDDING_BASE_URL) va API-kalit
+talab qiladi; eski Ollama'da — chat bilan bir server (OLLAMA_BASE_URL).
+Klass nomi (OllamaEmbedder) ko'p joyda import qilingani uchun saqlandi.
 """
 
 from typing import Any
@@ -11,6 +12,7 @@ from fastapi import Depends
 import httpx
 
 from src.core.ai.clients.ollama import ollama_error_message
+from src.core.ai.clients.openai_compat import openai_error_message
 from src.core.errors.exceptions import InfrastructureException
 from src.core.http.dependencies import get_http_client
 from src.main.config import config
@@ -18,8 +20,12 @@ from src.main.config import config
 
 class OllamaEmbedder:
     def __init__(self, http: httpx.AsyncClient) -> None:
-        self.base_url = config.ai.OLLAMA_BASE_URL.rstrip("/")
+        # /v1 bilan tugagan manzil
+        self.base_url = config.ai.embedding_url
         self.model = config.ai.EMBEDDING_MODEL
+        key = config.ai.embedding_key
+        # Kalit faqat sarlavhada — logga hech qachon chiqmaydi
+        self.headers = {"Authorization": f"Bearer {key}"} if key else {}
         self.timeout = config.ai.TIMEOUT_SECONDS
         self.http = http
 
@@ -29,8 +35,9 @@ class OllamaEmbedder:
     async def _request(self, payload_input: str | list[str]) -> list[list[float]]:
         try:
             resp = await self.http.post(
-                f"{self.base_url}/v1/embeddings",
+                f"{self.base_url}/embeddings",
                 json={"model": self.model, "input": payload_input},
+                headers=self.headers,
                 timeout=self.timeout,
             )
         except httpx.HTTPError as exc:
@@ -41,7 +48,9 @@ class OllamaEmbedder:
         if resp.status_code != 200:
             raise InfrastructureException(
                 "Embedding: "
-                + ollama_error_message(resp.status_code, resp.text, self.model)
+                + (openai_error_message if config.ai.is_vllm else ollama_error_message)(
+                    resp.status_code, resp.text, self.model
+                )
             )
 
         data: dict[str, Any] = resp.json()
