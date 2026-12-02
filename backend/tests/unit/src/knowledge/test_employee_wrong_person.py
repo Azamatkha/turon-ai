@@ -92,8 +92,9 @@ async def _text(uc: AnswerQuestionUseCase, q: str, route: Route | None) -> str:
 async def test_named_person_without_number(monkeypatch: pytest.MonkeyPatch, q: str) -> None:
     uc = _use_case(monkeypatch, _edo("3", "Karimova Gulbahor Olimovna", "2"))
     text = await _text(uc, q, ROUTE)
-    assert text.startswith("Karimova Gulbahor Olimovna (Mutaxassis) — raqami bazaga kiritilmagan")
-    assert "BOSHQA xodimlar" in text and "1. Eshchanov" in text
+    assert text.startswith(f"Karimova Gulbahor Olimovna — Mutaxassis, «{BUX}».")
+    assert "bazaga kiritilmagan" in text and "bir bo'limda ishlaydigan" in text
+    assert "1. Eshchanov Umrbek Mansurovich, Mutaxassis, ichki raqam (IP): 4916" in text
 
 
 @pytest.mark.parametrize("q", [Q1, Q2])
@@ -153,7 +154,7 @@ async def test_russian_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     assert detect_reply_lang(Q1, None) == detect_reply_lang(Q2, None) == "ru"
     uc = _use_case(monkeypatch, _edo("3", "Karimova Gulbahor Olimovna", "2"))
     text = _localize_employee(await _text(uc, Q1, ROUTE), "ru")
-    assert "номера в базе нет" in text and "ДРУГИЕ сотрудники" in text
+    assert "нет в базе" in text and "того же подразделения" in text
     assert "внутренний номер (IP): 4916" in text
     assert "raqam" not in text and "ishlaydi" not in text
     # Davom savoli ruscha javobni ham xodim ro'yxati deb taniydi

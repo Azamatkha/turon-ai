@@ -20,6 +20,7 @@ from src.knowledge.answer_helpers import (
     _display_name,
     _drop_apos,
     _has_contact,
+    _has_value,
     _is_ogli_marker,
     _name_norm,
     _name_query_tokens,
@@ -89,6 +90,60 @@ def _patronym(fish: str) -> str:
     return re.sub(r"(ovich|evich|ovna|evna)$", "", rest[0]) if rest else ""
 
 
+# Ismning qo'shimchali shakli: "Behruz" / "Behruzbek", "Ali" / "Alijon"
+_NAME_SUFFIXES = ("bek", "jon", "xon", "hon", "boy", "ali", "mirzo")
+
+
+def name_variant(a: str, b: str) -> bool:
+    """Bir ismning ikki yozilishimi (normallashtirilgan so'zlar): qo'shimcha
+    ("Behruz"/"Behruzbek") yoki bir-ikki harf farqi ("Baxromjon"/"Bahromjon")."""
+    if a == b:
+        return True
+    short, long_ = sorted((a, b), key=len)
+    if (
+        len(short) >= 3
+        and long_.startswith(short)
+        and long_[len(short) :] in _NAME_SUFFIXES
+    ):
+        return True
+    return (
+        min(len(a), len(b)) >= 6
+        and a[:1] == b[:1]
+        and SequenceMatcher(None, a, b).ratio() >= 0.85
+    )
+
+
+def _variant_person(rec: Record, edo: Record) -> bool:
+    """Ism-familiya boshqacha yozilgan, lekin bir odam: bir so'zi AYNAN bir xil,
+    ikkinchisi uning varianti va otasining ismi ham mos."""
+    fish_a, fish_b = to_latin(str(rec.get("fish", ""))), str(edo.get("fish", ""))
+    own_a = [_name_norm(t) for t in _own_name_tokens(fish_a)[:2]]
+    own_b = [_name_norm(t) for t in _own_name_tokens(fish_b)[:2]]
+    if len(own_a) != 2 or len(own_b) != 2:
+        return False
+    if not any(
+        own_a[i] == own_b[j] and name_variant(own_a[1 - i], own_b[1 - j])
+        for i in (0, 1)
+        for j in (0, 1)
+    ):
+        return False
+    # Otasining ismi ikkalasida ham bo'lishi shart: bo'lim mosligi yetmaydi
+    pa, pb = _patronym(fish_a), _patronym(fish_b)
+    if not (
+        pa
+        and pb
+        and (name_variant(pa, pb) or SequenceMatcher(None, pa, pb).ratio() >= 0.8)
+    ):
+        return False
+    # Bo'limi aytilgan bo'lsa — tuzilmadagi o'rniga zid bo'lmasin ("Boshqa" — noma'lum)
+    place = to_latin(str(rec.get("department") or "")).strip()
+    if not place or place.lower() == "boshqa":
+        return True
+    return _same_place(
+        {"department": place}, {"department": str(edo.get("edo_path") or "")}
+    )
+
+
 def _same_person(rec: Record, edo: Record) -> bool:
     """Bir odammi: ism-familiya bir xil, otasining ismi va filiali zid emas.
     Adashning raqami boshqa odamniki deb berilmasligi kerak."""
@@ -111,13 +166,26 @@ def _edo_index(structure: OrgStructure) -> dict[str, list[Record]]:
     for p in structure.people:
         if key := _person_key(str(p["fish"])):
             index.setdefault(key, []).append(p)
+        # Ism varianti qidiruvi uchun: har so'zi bo'yicha ("t:" — kalitlar bilan
+        # aralashmasin)
+        for t in {_name_norm(t) for t in _own_name_tokens(str(p["fish"]))[:2]}:
+            index.setdefault(f"t:{t}", []).append(p)
     return index
 
 
 def _edo_records(rec: Record, index: dict[str, list[Record]]) -> list[Record]:
     """Xodimning tuzilmadagi o'rinlari; kimligi noaniq bo'lsa — bo'sh."""
-    key = _person_key(to_latin(str(rec.get("fish", ""))))
+    fish = to_latin(str(rec.get("fish", "")))
+    key = _person_key(fish)
     found = [e for e in index.get(key or "", []) if _same_person(rec, e)]
+    if not found:
+        # "Behruzbek" (users) / "Behruz" (EDO) — qat'iyroq qoida bilan
+        cands = {
+            id(e): e
+            for t in {_name_norm(t) for t in _own_name_tokens(fish)[:2]}
+            for e in index.get(f"t:{t}", [])
+        }
+        found = [e for e in cands.values() if _variant_person(rec, e)]
     if len({e["edo_id"] for e in found}) > 1:
         # Adashlar — faqat bo'limi mos kelgani
         found = [
@@ -144,9 +212,25 @@ def edo_only_people(people: list[Record], structure: OrgStructure) -> list[Recor
             continue
         if any(_same_person(p, e) for p in by_key.get(key, [])):
             continue
+        if _edo_records_any(e, people):
+            continue
         seen.add(e["edo_id"])
         out.append(e)
     return out
+
+
+def _edo_records_any(edo: Record, people: list[Record]) -> bool:
+    """Tuzilmadagi xodim xodim manbalarida boshqacha yozilgan ismi bilan bormi."""
+    own = {_name_norm(t) for t in _own_name_tokens(str(edo["fish"]))[:2]}
+    return any(
+        own
+        & {
+            _name_norm(t)
+            for t in _own_name_tokens(to_latin(str(p.get("fish", ""))))[:2]
+        }
+        and _variant_person(p, edo)
+        for p in people
+    )
 
 
 def _located_contacts(
@@ -163,33 +247,78 @@ def _located_contacts(
     return out
 
 
+@dataclass(slots=True)
+class Colleagues:
+    # So'ralgan odamning o'z bo'limi va lavozimi (tuzilmadan; topilmasa — o'zinikidek)
+    own_unit: str
+    position: str
+    # Raqami borlar topilgan doira: o'z bo'limi yoki yuqoriroq bo'lim/departament
+    scope: str
+    same_unit: bool
+    people: list[Record]
+
+
+def _home_unit(person: Record, structure: OrgStructure) -> str | None:
+    """Tuzilmada topilmagan xodim — bo'lim nomi bir xil tugun (bitta bo'lsa)."""
+    key = _dept_key(str(person.get("department") or ""))
+    ids = [
+        u.unit_id for u in structure.units.values() if key and _dept_key(u.name) == key
+    ]
+    return ids[0] if len(ids) == 1 else None
+
+
 def _contacts(
     person: Record, people: list[Record], structure: OrgStructure
-) -> tuple[str, list[Record]] | None:
-    """(bo'lim nomi, shu bo'limdagi raqami bor xodimlar) — eng yaqin doiradan."""
+) -> Colleagues | None:
+    """Raqami bor hamkasblar — eng yaqin doiradan: o'z bo'limi, keyin yuqori
+    bo'lim (yonidagi bo'limlari bilan) ... departamentgacha."""
     index = _edo_index(structure)
     if person.get("edo_unit"):
         places = [p for p in structure.people if p["edo_id"] == person["edo_id"]]
     else:
         places = _edo_records(person, index)
     places = [p for p in places if p["edo_unit"] in structure.units]
+    own_position = str(person.get("position") or "")
     if places:
         # Bir necha bo'limda bo'lsa — eng quyisi (aniqrog'i)
         place = max(places, key=lambda p: structure.units[p["edo_unit"]].level)
+        unit_id: str | None = place["edo_unit"]
+        own_position = str(place["position"] or own_position)
+    else:
+        unit_id = _home_unit(person, structure)
+    if unit_id is not None:
         located = _located_contacts(people, index, {p["edo_id"] for p in places})
-        for name, unit_ids in structure.scopes(place["edo_unit"]):
-            found: dict[int, Record] = {}
+        for i, (name, unit_ids) in enumerate(structure.scopes(unit_id)):
+            found: dict[int, tuple[Record, int]] = {}
             for uid in unit_ids:
                 for rec, e in located.get(uid, []):
-                    found[id(rec)] = {
-                        **rec,
-                        "department": structure.units[uid].name,
-                        "division": "",
-                        "position": e["position"] or rec.get("position", ""),
-                    }
+                    found[id(rec)] = (
+                        {
+                            **rec,
+                            "department": structure.units[uid].name,
+                            "division": "",
+                            "position": e["position"] or rec.get("position", ""),
+                            # Bo'lim sarlavhada aytilgan — qatorda takrorlanmaydi
+                            "hide_dept": True,
+                        },
+                        structure.units[uid].level,
+                    )
             if found:
-                return name, _sort_by_ip(list(found.values()))
-        return None
+                # Raqami (IP) borlar, ular ichida yaqinrog'i (yuqori bo'limdagi rahbar
+                # emas, avval yonidagilar) — oldinda
+                ranked = sorted(
+                    found.values(),
+                    key=lambda x: (not _has_value(x[0].get("ip")), -x[1]),
+                )
+                return Colleagues(
+                    own_unit=structure.units[unit_id].name,
+                    position=own_position,
+                    scope=name,
+                    same_unit=i == 0,
+                    people=[r for r, _ in ranked],
+                )
+        if places:
+            return None
     # Tuzilmada topilmadi — bo'lim nomi bir xil yozuvlar
     dept = str(person.get("department") or "").strip()
     key = _dept_key(dept)
@@ -201,33 +330,39 @@ def _contacts(
         and _has_contact(p)
         and _dept_key(str(p.get("department") or "")) == key
     ]
-    return (dept, _sort_by_ip(same)) if same else None
+    if not same:
+        return None
+    return Colleagues(dept, own_position, dept, True, _sort_by_ip(same))
 
 
 def suggest_colleagues(
     person: Record, people: list[Record], structure: OrgStructure
 ) -> tuple[list[Record], str]:
     """Raqami yo'q xodim uchun -> (ko'rsatiladigan xodimlar, sarlavha)."""
-    who = _display_name(str(person.get("fish", "")))
-    if position := str(person.get("position") or "").strip():
-        who = f"{who} ({position})"
-    no_number = f"{who} — raqami bazaga kiritilmagan (IP ham, telefon ham yo'q)."
     found = _contacts(person, people, structure)
+    who = _display_name(str(person.get("fish", "")))
+    position = (found.position if found else str(person.get("position") or "")).strip()
+    unit = found.own_unit if found else str(person.get("department") or "").strip()
+    about = ", ".join(x for x in (position, f"«{unit}»" if unit else "") if x)
+    head = f"{who} — {about}.\n" if about else f"{who}.\n"
+    head += "Uning ichki raqami (IP) ham, telefoni ham bazaga kiritilmagan."
     if found is None:
-        return [person], (
-            f"{no_number} Bo'limidagi boshqa xodimlarning raqami ham topilmadi:"
+        return [
+            person
+        ], f"{head}\n\nBo'limidagi boshqa xodimlarning raqami ham topilmadi:"
+    if found.same_unit:
+        where = "U bilan bir bo'limda ishlaydigan, raqami bor xodimlar"
+    else:
+        where = (
+            "Uning bo'limida raqami bor xodim yo'q. Yuqori bo'lim "
+            f"(«{found.scope}») xodimlaridan raqami borlar"
         )
-    unit, emps = found
-    return emps[:MAX_COLLEAGUES], (
-        f"{no_number}\n\nQuyidagilar BOSHQA xodimlar, raqamlar ham o'zlariniki. Ular "
-        f"u bilan bir bo'limda («{unit}») ishlaydi — kerakli odamni ulardan so'rashingiz "
-        "mumkin:"
+    return found.people[:MAX_COLLEAGUES], (
+        f"{head}\n\n{where} — kerakli odamni ulardan so'rashingiz mumkin:"
     )
 
 
-def silent_in_unit(
-    candidates: list[Record], q_lower: str
-) -> list[Record]:
+def silent_in_unit(candidates: list[Record], q_lower: str) -> list[Record]:
     """Raqamsizlar orasidan savoldagi BO'LIMda ishlaydigan va ismi mos xodimlar
     ("IT dagi Azamat"). Tuzilmadagi xodimning bo'limi to'liq yo'li bilan qaraladi:
     "IT departamenti / SI boshqarmasi" dagi odam ham "IT dagi"."""
@@ -241,6 +376,8 @@ def silent_in_unit(
     inside = [
         c
         for c in candidates
-        if _place_score(str(c.get("edo_path") or c.get("department") or ""), qwords, True)
+        if _place_score(
+            str(c.get("edo_path") or c.get("department") or ""), qwords, True
+        )
     ]
     return _best_name_matches(inside, names)[1] if names else []

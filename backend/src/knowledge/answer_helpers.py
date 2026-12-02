@@ -502,7 +502,10 @@ def _format_employee_answer(
     ismli 3 ta xodim bor:"). Ro'yxat savolga qanday aloqasi borligini
     foydalanuvchi o'zi taxmin qilmasin."""
     if note:
-        lines = [f"{i}. {_format_employee_line(e)}" for i, e in enumerate(emps, 1)]
+        lines = [
+            f"{i}. {_format_employee_line(e, with_dept=not e.get('hide_dept'))}"
+            for i, e in enumerate(emps, 1)
+        ]
         tail = (
             "\n\nQaysi biri kerak? Tartib raqamini yozing."
             if len(emps) > 1
@@ -551,6 +554,20 @@ _RU_EMPLOYEE_PARTS: tuple[tuple[str, str], ...] = (
     (r"ichki raqam \(IP\): yo'q", "внутренний номер (IP): нет"),
     (r"ichki raqam \(IP\):", "внутренний номер (IP):"),
     (r"\btelefon: ", "телефон: "),
+    (
+        r"Uning ichki raqami \(IP\) ham, telefoni ham bazaga kiritilmagan\.",
+        "Его внутреннего номера (IP) и телефона нет в базе.",
+    ),
+    (
+        r"U bilan bir bo'limda ishlaydigan, raqami bor xodimlar",
+        "Сотрудники того же подразделения, у которых есть номер",
+    ),
+    (
+        r"Uning bo'limida raqami bor xodim yo'q\. Yuqori bo'lim \(«(.+?)»\) "
+        r"xodimlaridan raqami borlar",
+        r"В его подразделении ни у кого нет номера. Сотрудники вышестоящего "
+        r"подразделения («\1») с номером",
+    ),
     (
         r"raqami bazaga kiritilmagan \(IP ham, telefon ham yo'q\)\.",
         "номера в базе нет (ни IP, ни телефона).",

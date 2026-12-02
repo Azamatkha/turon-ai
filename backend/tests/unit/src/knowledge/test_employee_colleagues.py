@@ -233,3 +233,46 @@ async def test_unit_and_first_name_of_silent_person(
     uc = _use_case(monkeypatch, users)
     fish, text = await _ask(uc, q)
     assert fish == ["BERDIQULOV JASUR"] and text.startswith("Xamdamov Azamat")
+
+
+async def test_name_variant_and_nearest_unit_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """users: "Behruzbek Baxromjon", EDO: "Behruz Bahromjon" — bir odam. Raqam
+    avval O'Z bo'limidan, butun departamentdan emas (2026-12-02)."""
+    units = {
+        **UNITS,
+        "6": _unit("6", "3", "Dasturlash bo'limi", 3, f"Bosh bank / {IT} / {SI} / Dasturlash bo'limi"),
+    }
+    def dev(edo_id: str, fish: str, position: str) -> dict[str, Any]:
+        return {**_edo(edo_id, fish, "3", position), "department": units["6"].name,
+                "edo_unit": "6", "edo_path": units["6"].path}
+
+    people = [
+        *STRUCTURE.people,
+        dev("b", "Abdullayev Behruz Bahromjon o'g'li", "Junior dasturchi"),
+        dev("s", "Xamdamboyev Shaxzodbek", "Yetakchi mutaxassis"),
+    ]
+    users = [
+        JASUR, NAVRUZ, SARDOR,
+        _rec("Abdullayev Behruzbek Baxromjon o'g'li", IT),
+        _rec("Xamdamboyev Shaxzodbek", IT, "2205"),
+    ]
+    uc = _use_case(monkeypatch, users, OrgStructure(units=units, people=people))
+    fish, text = await _ask(uc, "Abdullayev Behruz")
+    assert fish == ["Xamdamboyev Shaxzodbek"]
+    assert text.startswith("Abdullayev Behruzbek Baxromjon o'g'li — Junior dasturchi, «Dasturlash bo'limi».")
+    assert "1. Xamdamboyev Shaxzodbek, Yetakchi mutaxassis, ichki raqam (IP): 2205" in text
+    # O'z bo'limida raqamli hech kim yo'q — yuqori bo'lim, bu ochiq aytiladi
+    users[-1] = _rec("Xamdamboyev Shaxzodbek", IT)
+    uc = _use_case(monkeypatch, users, OrgStructure(units=units, people=people))
+    fish, text = await _ask(uc, "Abdullayev Behruz")
+    assert fish == ["BERDIQULOV JASUR"]
+    assert f"Uning bo'limida raqami bor xodim yo'q. Yuqori bo'lim («{SI}»)" in text
+    # EDO'dagi "Behruz" alohida (raqamsiz ikkinchi odam) bo'lib chiqmaydi
+    assert len(await uc._edo_only(uc._emp_people)) == len(people) - 5
+
+
+def test_name_variants() -> None:
+    from src.knowledge.colleagues import name_variant
+
+    assert name_variant("behruz", "behruzbek") and name_variant("bahromjon", "baxromjon".replace("x", "h"))
+    assert not name_variant("ali", "alisher") and not name_variant("sardor", "sarvar")

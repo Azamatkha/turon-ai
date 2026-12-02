@@ -42,6 +42,7 @@ from src.knowledge.colleagues import (
     _edo_index,
     _edo_records,
     _patronym,
+    name_variant,
 )
 from src.knowledge.directory import directory_users, org_structure
 
@@ -146,8 +147,11 @@ def _spelling_records(rec: Record, by_token: dict[str, list[Record]]) -> list[Re
             rest = {_name_norm(t) for t in _own_name_tokens(str(e["fish"]))[:2]} - {shared}
             other = next(iter(rest), "")
             if (
-                other[:1] == mine[:1]
-                and SequenceMatcher(None, mine, other).ratio() >= SPELLING_RATIO
+                (
+                    name_variant(mine, other)
+                    or other[:1] == mine[:1]
+                    and SequenceMatcher(None, mine, other).ratio() >= SPELLING_RATIO
+                )
                 and SequenceMatcher(None, father, _patronym(str(e["fish"]))).ratio()
                 >= SPELLING_RATIO
                 and _in_place(rec, e)
