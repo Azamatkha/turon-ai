@@ -24,6 +24,9 @@ from src.edo_structure.models import (
 from src.knowledge.models import KbCategory as KbCategory
 from src.telegram_bot.models import TelegramBotUser as TelegramBotUser
 from src.telegram_bot.models import TelegramBotMessage as TelegramBotMessage
+from src.telegram_bot.models import TelegramBotAdminCard as TelegramBotAdminCard
+from src.telegram_bot.models import TelegramBotAdminState as TelegramBotAdminState
+from src.telegram_bot.models import TelegramBotSetting as TelegramBotSetting
 from src.evaluation.models import EvalCaseRow as EvalCaseRow
 from src.evaluation.models import EvalRun as EvalRun
 from src.evaluation.models import EvalResultRow as EvalResultRow

@@ -161,6 +161,30 @@ services:
           cpus: '0.5'
           memory: 512M
 
+  # Telegram yordam boti (avval noutbukda ishlagan aihelp). Long polling —
+  # faqat BITTA nusxa bo'lishi shart (bitta token = bitta polling, aks holda 409).
+  # TELEGRAM_BOT_TOKEN bo'sh bo'lsa, bot hech narsa qilmay kutib turadi.
+  telegram_bot:
+    container_name: turonai-telegram-bot
+    image: template-app-image:latest
+    env_file: ../.env
+    environment:
+      TZ: ${LOCAL_TIMEZONE}
+    command: python -m src.telegram_bot.bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      app-builder:
+        condition: service_completed_successfully
+    networks:
+      - app-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
   nginx:
     container_name: turonai-nginx
     image: nginx:1.29.7

@@ -437,7 +437,20 @@ class TelegramBotConfig(BaseModel):
 
     TELEGRAM_BOT_API_KEY: str = ""
 
+    # Bot shu backendda ishlaydi (`python -m src.telegram_bot.bot`).
+    # Token bo'sh bo'lsa bot konteyneri hech narsa qilmay kutib turadi.
+    TELEGRAM_BOT_TOKEN: str = ""
+    # Murojaatlar keladigan adminlarning Telegram ID lari: "111,222"
+    TELEGRAM_BOT_ADMIN_IDS: str = ""
+    # Server Telegram'ga faqat proxy orqali chiqsa: http://host:port
+    TELEGRAM_BOT_PROXY: str = ""
+
     model_config = ConfigDict(extra="ignore")
+
+    @property
+    def admin_ids(self) -> list[int]:
+        parts = (x.strip() for x in self.TELEGRAM_BOT_ADMIN_IDS.split(","))
+        return [int(x) for x in parts if x.isdigit()]
 
 
 class AppConfig(BaseModel):

@@ -33,6 +33,12 @@ services:
       - ..:/app
       - /app/.venv
 
+  telegram_bot:
+    image: template-app-dev-image:latest
+    volumes:
+      - ..:/app
+      - /app/.venv
+
   nginx:
     volumes:
       - ./nginx/dev-nginx.conf:/etc/nginx/conf.d/default.conf
