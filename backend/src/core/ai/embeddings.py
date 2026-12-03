@@ -6,16 +6,27 @@ talab qiladi; eski Ollama'da — chat bilan bir server (OLLAMA_BASE_URL).
 Klass nomi (OllamaEmbedder) ko'p joyda import qilingani uchun saqlandi.
 """
 
+from collections.abc import Callable
+import time
 from typing import Any
 
 from fastapi import Depends
 import httpx
 
+from loggers import get_logger
 from src.core.ai.clients.ollama import ollama_error_message
 from src.core.ai.clients.openai_compat import openai_error_message
 from src.core.errors.exceptions import InfrastructureException
 from src.core.http.dependencies import get_http_client
 from src.main.config import config
+
+logger = get_logger(__name__)
+
+
+# Asosiy embedding serveri yiqilgandan keyin shu vaqtgacha (time.monotonic)
+# to'g'ridan-to'g'ri zaxiraga boriladi — har so'rovda o'lik serverni kutmaslik uchun
+_EMB_DOWN_UNTIL = 0.0
+EMB_FALLBACK_COOLDOWN = 60.0
 
 
 class OllamaEmbedder:
@@ -28,16 +39,53 @@ class OllamaEmbedder:
         self.headers = {"Authorization": f"Bearer {key}"} if key else {}
         self.timeout = config.ai.TIMEOUT_SECONDS
         self.http = http
+        # Zaxira: vLLM ishlamasa — Ollama'dagi o'sha bge-m3 (vektorlar mos).
+        # Faqat AI_FALLBACK_PROVIDER=ollama va OLLAMA_BASE_URL berilganda.
+        self.fallback_url = ""
+        if (
+            config.ai.is_vllm
+            and config.ai.AI_FALLBACK_PROVIDER.strip().lower() == "ollama"
+            and config.ai.OLLAMA_BASE_URL
+        ):
+            self.fallback_url = config.ai.OLLAMA_BASE_URL.rstrip("/") + "/v1"
 
     # Bitta so'rovda yuboriladigan matnlar soni (yuklashda ishlatiladi).
     BATCH_SIZE = 32
 
     async def _request(self, payload_input: str | list[str]) -> list[list[float]]:
+        global _EMB_DOWN_UNTIL
+        if self.fallback_url and time.monotonic() < _EMB_DOWN_UNTIL:
+            return await self._post(self.fallback_url, {}, payload_input, ollama_error_message)
+        try:
+            return await self._post(
+                self.base_url,
+                self.headers,
+                payload_input,
+                openai_error_message if config.ai.is_vllm else ollama_error_message,
+            )
+        except InfrastructureException as exc:
+            if not self.fallback_url:
+                raise
+            _EMB_DOWN_UNTIL = time.monotonic() + EMB_FALLBACK_COOLDOWN
+            logger.warning(
+                "Embedding serveri ishlamadi (%s) — %d s davomida Ollama ishlatiladi",
+                exc,
+                int(EMB_FALLBACK_COOLDOWN),
+            )
+            return await self._post(self.fallback_url, {}, payload_input, ollama_error_message)
+
+    async def _post(
+        self,
+        base_url: str,
+        headers: dict[str, str],
+        payload_input: str | list[str],
+        error_message: Callable[[int, str, str], str],
+    ) -> list[list[float]]:
         try:
             resp = await self.http.post(
-                f"{self.base_url}/embeddings",
+                f"{base_url}/embeddings",
                 json={"model": self.model, "input": payload_input},
-                headers=self.headers,
+                headers=headers,
                 timeout=self.timeout,
             )
         except httpx.HTTPError as exc:
@@ -47,10 +95,7 @@ class OllamaEmbedder:
 
         if resp.status_code != 200:
             raise InfrastructureException(
-                "Embedding: "
-                + (openai_error_message if config.ai.is_vllm else ollama_error_message)(
-                    resp.status_code, resp.text, self.model
-                )
+                "Embedding: " + error_message(resp.status_code, resp.text, self.model)
             )
 
         data: dict[str, Any] = resp.json()

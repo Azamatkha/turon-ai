@@ -146,6 +146,10 @@ class AIConfig(BaseModel):
     # "ollama" — eski Ollama (/api/chat); "vllm" — OpenAI-mos server
     # (/v1/chat/completions, API-kalit bilan). 2026-12-02 dan GPU serveri vLLM.
     AI_PROVIDER: str = "ollama"
+    # Zaxira provayder: asosiysi ishlamasa so'rov shunga o'tadi
+    # (masalan AI_PROVIDER=vllm, AI_FALLBACK_PROVIDER=ollama). Bo'sh — zaxirasiz.
+    # Embedding ham shu qoida bilan Ollama'ga (OLLAMA_BASE_URL) o'tadi.
+    AI_FALLBACK_PROVIDER: str = ""
     # --- vLLM (OpenAI-mos API) ---
     # Manzil /v1 bilan tugaydi: http://<server>:8997/v1
     LLM_BASE_URL: str = ""
